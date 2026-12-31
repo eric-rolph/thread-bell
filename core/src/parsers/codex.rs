@@ -641,10 +641,11 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                     // Prefer per-call `last_token_usage` so cost & cache metrics aren't double-counted.
                     let (tok_obj, matched_by) = if let Some(last) = info.get("last_token_usage") {
                         (last, "rollout_token_count")
-                    } else if let Some(total) = info.get("total_token_usage") {
-                        (total, "rollout_token_count_cumulative")
                     } else {
-                        return None;
+                        (
+                            info.get("total_token_usage")?,
+                            "rollout_token_count_cumulative",
+                        )
                     };
                     let usage = UsageStats {
                         input_tokens: tok_obj.get("input_tokens").and_then(Value::as_u64),
