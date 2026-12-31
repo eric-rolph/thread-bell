@@ -1,0 +1,153 @@
+package io.github.ericrolph.threadbell
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(
+                colorScheme = lightColorScheme(primary = Color(0xFF0E6F56))
+            ) {
+                ThreadBellScreen()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThreadBellScreen() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
+    var output by remember { mutableStateOf<JSONObject?>(null) }
+    var selectedThread by remember { mutableStateOf<JSONObject?>(null) }
+    var host by remember { mutableStateOf(TrackerClient.hostUrl(ctx)) }
+    var token by remember { mutableStateOf(TrackerClient.token(ctx)) }
+    var status by remember { mutableStateOf("Tap Sync to connect to desktop host") }
+
+    fun sync() {
+        scope.launch {
+            status = "Syncing…"
+            val res = TrackerClient.syncOnce(ctx)
+            output = res
+            status = if (res != null) "Synced" else "Host unreachable or unauthorized"
+        }
+    }
+
+    LaunchedEffect(Unit) { sync() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Thread Bell") },
+                actions = { TextButton(onClick = { sync() }) { Text("Sync") } }
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                listOf("Live", "Metadata", "Alerts", "Settings").forEachIndexed { idx, label ->
+                    NavigationBarItem(
+                        selected = tab == idx,
+                        onClick = { tab = idx },
+                        icon = { Text(label.take(1)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+    ) { pad ->
+        Column(Modifier.padding(pad).padding(16.dp).fillMaxSize()) {
+            when (tab) {
+                0 -> {
+                    val threads = output?.optJSONArray("threads")?.let { arr ->
+                        List(arr.length()) { arr.getJSONObject(it) }
+                    }.orEmpty()
+                    Text(status, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(threads) { t ->
+                            Card(onClick = { selectedThread = t; tab = 1 }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("${t.optString("provider").uppercase()} · ${t.optString("phase")}",
+                                        color = if (t.optString("phase") == "stuck") Color(0xFFB42318) else MaterialTheme.colorScheme.primary)
+                                    Text(t.optString("model", t.optString("provider")), style = MaterialTheme.typography.titleMedium)
+                                    Text(t.optString("title"), maxLines = 1)
+                                    Text(t.optString("short_id"), fontFamily = FontFamily.Monospace)
+                                }
+                            }
+                        }
+                    }
+                }
+                1 -> {
+                    val t = selectedThread
+                    if (t == null) {
+                        Text("Select a thread from Live to view metadata rows.")
+                    } else {
+                        Text(t.optString("title"), style = MaterialTheme.typography.titleMedium)
+                        Text(t.optString("thread_id"), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(8.dp))
+                        val resps = t.optJSONArray("recent_responses")?.let { arr ->
+                            List(arr.length()) { arr.getJSONObject(it) }
+                        }.orEmpty()
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(resps) { r ->
+                                Card(Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("${r.optString("response_model", r.optString("provider"))} · ${r.optString("status_badge")}")
+                                        val rows = r.optJSONArray("rows")
+                                        if (rows != null) {
+                                            for (i in 0 until rows.length()) {
+                                                val row = rows.getJSONObject(i)
+                                                Text("${row.optString("key")}: ${row.optString("value")}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                2 -> {
+                    val alerts = output?.optJSONArray("alerts")?.let { arr ->
+                        List(arr.length()) { arr.getJSONObject(it) }
+                    }.orEmpty()
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(alerts) { a ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("${a.optString("provider")} · ${a.optString("kind")}", style = MaterialTheme.typography.titleSmall)
+                                    Text(a.optString("detail"))
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    OutlinedTextField(host, { host = it }, label = { Text("Desktop Host URL") }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(token, { token = it }, label = { Text("Bearer Pairing Token") }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { TrackerClient.savePairing(ctx, host, token); sync() }) {
+                        Text("Save & Sync")
+                    }
+                }
+            }
+        }
+    }
+}

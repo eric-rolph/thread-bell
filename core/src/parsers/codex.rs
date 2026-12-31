@@ -1,0 +1,687 @@
+//! Parsers for Codex local SQLite logs (`logs_2.sqlite`), rollout JSONL, and state rows.
+
+use crate::model::{
+    AlertKind, MetadataRow, Provider, ResponseRecord, ThreadPhase, TimingBreakdown, UsageStats,
+};
+use crate::parsers::{extract_kv, from_unix_secs, parse_timestamp};
+use crate::sanitize::{parse_server_timing, redact_secrets, sanitize_headers};
+use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+#[derive(Debug)]
+pub enum CodexEvent {
+    ThreadMeta {
+        thread_id: String,
+        model: Option<String>,
+        cwd: Option<String>,
+        transport: Option<String>,
+        reasoning_effort: Option<String>,
+        turn_id: Option<String>,
+        parent_thread_id: Option<String>,
+        timestamp: DateTime<Utc>,
+    },
+    TurnStarted {
+        thread_id: String,
+        turn_id: Option<String>,
+        timestamp: DateTime<Utc>,
+    },
+    TurnCompleted {
+        thread_id: String,
+        turn_id: Option<String>,
+        timestamp: DateTime<Utc>,
+    },
+    ToolActivity {
+        thread_id: String,
+        turn_id: Option<String>,
+        tool_name: String,
+        host_duration_ms: Option<f64>,
+        outcome: Option<String>,
+        timestamp: DateTime<Utc>,
+    },
+    Response(Box<ResponseRecord>),
+    Signal {
+        thread_id: String,
+        turn_id: Option<String>,
+        kind: AlertKind,
+        detail: String,
+        timestamp: DateTime<Utc>,
+    },
+}
+
+/// Parses a single row from `~/.codex/logs_2.sqlite`.
+pub fn parse_codex_log_row(
+    id: i64,
+    ts: i64,
+    ts_nanos: i64,
+    level: &str,
+    target: &str,
+    body: &str,
+    thread_id_col: Option<&str>,
+) -> Option<CodexEvent> {
+    let timestamp = from_unix_secs(ts, ts_nanos.clamp(0, 999_999_999) as u32)?;
+    let thread_id = thread_id_col
+        .filter(|s| !s.is_empty())
+        .or_else(|| extract_kv(body, "thread_id"))
+        .or_else(|| extract_kv(body, "thread.id"))
+        .or_else(|| extract_kv(body, "conversation.id"))
+        .or_else(|| extract_kv(body, "conversation_id"))
+        .unwrap_or("unmatched")
+        .to_string();
+
+    let turn_id = extract_kv(body, "turn.id")
+        .or_else(|| extract_kv(body, "turn_id"))
+        .map(str::to_string);
+    let model = extract_kv(body, "model").map(str::to_string);
+    let effort = extract_kv(body, "codex.turn.reasoning_effort")
+        .or_else(|| extract_kv(body, "codex.request.reasoning_effort"))
+        .map(str::to_string);
+    let transport = extract_kv(body, "transport").map(str::to_string);
+
+    // Rate limit / retry / timeout / error checks
+    let lower = body.to_ascii_lowercase();
+    if matches!(level, "ERROR" | "WARN")
+        && (lower.contains("429")
+            || lower.contains("rate_limit")
+            || lower.contains("ratelimit")
+            || lower.contains("too many requests"))
+    {
+        return Some(CodexEvent::Signal {
+            thread_id,
+            turn_id,
+            kind: AlertKind::RateLimited,
+            detail: redact_secrets(tail_snippet(body, 140)),
+            timestamp,
+        });
+    }
+    if level == "ERROR"
+        && (lower.contains("overloaded")
+            || lower.contains("timeout")
+            || lower.contains("disconnected")
+            || lower.contains("stream error"))
+    {
+        return Some(CodexEvent::Signal {
+            thread_id,
+            turn_id,
+            kind: AlertKind::Error,
+            detail: redact_secrets(tail_snippet(body, 140)),
+            timestamp,
+        });
+    }
+
+    match target {
+        "codex_http_client::client" => {
+            if let Some(pos) = body.find("Request completed") {
+                let tail = &body[pos..];
+                let url = extract_kv(tail, "url").unwrap_or("");
+                // Skip noisy analytics-events calls unless an error status occurred.
+                let status = extract_kv(tail, "status").unwrap_or("");
+                let is_analytics = url.contains("analytics-events");
+                if is_analytics && status.starts_with("200") {
+                    return None;
+                }
+                let method = extract_kv(tail, "method").unwrap_or("POST");
+                let raw_headers = extract_json_headers(tail);
+                let headers = sanitize_headers(raw_headers);
+                let mut timing = TimingBreakdown::default();
+                let mut rows = vec![
+                    MetadataRow::new("http.method", method, "string", None, "http"),
+                    MetadataRow::new("http.url", redact_secrets(url), "string", None, "http"),
+                    MetadataRow::new("http.status", status, "string", None, "http"),
+                ];
+                if let Some(st) = headers.get("server-timing") {
+                    let (parsed, mut t_rows) = parse_server_timing(st);
+                    timing = parsed;
+                    rows.append(&mut t_rows);
+                }
+                for (k, v) in &headers {
+                    if k.starts_with("x-codex-")
+                        || k == "x-oai-request-id"
+                        || k == "cf-cache-status"
+                        || k == "retry-after"
+                        || k == "x-ratelimit-remaining-requests"
+                        || k == "x-ratelimit-remaining-tokens"
+                    {
+                        rows.push(MetadataRow::new(k.clone(), v.clone(), "string", None, "header"));
+                    }
+                }
+                let req_id = headers.get("x-oai-request-id").cloned();
+                let badge = if status.starts_with('4') || status.starts_with('5') {
+                    format!("HTTP {status}")
+                } else {
+                    "HTTP response".to_string()
+                };
+                let sanitized_json = json!({
+                    "source": "codex_http_client",
+                    "log_id": id,
+                    "thread_id": thread_id,
+                    "turn_id": turn_id,
+                    "method": method,
+                    "url": redact_secrets(url),
+                    "status": status,
+                    "headers": headers,
+                    "timing": timing,
+                });
+                return Some(CodexEvent::Response(Box::new(ResponseRecord {
+                    id: format!("codex-http-{id}"),
+                    provider: Provider::Codex,
+                    thread_id,
+                    turn_id,
+                    response_id: None,
+                    request_id: req_id,
+                    timestamp,
+                    request_model: model.clone(),
+                    response_model: model,
+                    status_badge: badge,
+                    matched_by: "codex_http_client".into(),
+                    connection_reused: None,
+                    request_start_ms: Some(timestamp.timestamp_millis()),
+                    timing,
+                    usage: UsageStats::default(),
+                    headers,
+                    rows,
+                    sanitized_json,
+                })));
+            }
+            None
+        }
+        "codex_core::client" => {
+            let api_path = extract_kv(body, "api.path").map(str::to_string);
+            let warmup = extract_kv(body, "websocket.warmup").map(str::to_string);
+            let non_inc_reason = extract_kv(body, "reason").map(str::to_string);
+            let has_meta = extract_kv(body, "turn.has_metadata_header").map(str::to_string);
+            let mut rows = Vec::new();
+            if let Some(t) = &transport {
+                rows.push(MetadataRow::new("transport", t, "string", None, "transport"));
+            }
+            if let Some(p) = &api_path {
+                rows.push(MetadataRow::new("api.path", p, "string", None, "transport"));
+            }
+            if let Some(w) = &warmup {
+                rows.push(MetadataRow::new("websocket.warmup", w, "boolean", None, "transport"));
+            }
+            if let Some(h) = &has_meta {
+                rows.push(MetadataRow::new("turn.has_metadata_header", h, "boolean", None, "header"));
+            }
+            if let Some(r) = &non_inc_reason {
+                rows.push(MetadataRow::new("non_incremental_reason", r, "string", None, "cache"));
+            }
+            if let Some(e) = &effort {
+                rows.push(MetadataRow::new("reasoning_effort", e, "string", None, "model"));
+            }
+            let sanitized_json = json!({
+                "source": "codex_core::client",
+                "log_id": id,
+                "thread_id": thread_id,
+                "turn_id": turn_id,
+                "request_model": model,
+                "transport": transport,
+                "api_path": api_path,
+                "websocket_warmup": warmup,
+                "has_metadata_header": has_meta,
+                "non_incremental_reason": non_inc_reason,
+            });
+            Some(CodexEvent::Response(Box::new(ResponseRecord {
+                id: format!("codex-ws-{id}"),
+                provider: Provider::Codex,
+                thread_id,
+                turn_id,
+                response_id: None,
+                request_id: None,
+                timestamp,
+                request_model: model.clone(),
+                response_model: model,
+                status_badge: "WS request".into(),
+                matched_by: "websocket_span".into(),
+                connection_reused: non_inc_reason.as_ref().map(|_| false),
+                request_start_ms: Some(timestamp.timestamp_millis()),
+                timing: TimingBreakdown::default(),
+                usage: UsageStats::default(),
+                headers: BTreeMap::new(),
+                rows,
+                sanitized_json,
+            })))
+        }
+        "codex_core::stream_events_utils" => {
+            let tool_name = extract_kv(body, "tool_name").map(str::to_string);
+            let wait_ms = extract_kv(body, "codex.response.receive_wait_ms")
+                .and_then(|s| s.parse::<f64>().ok());
+            let item_type = extract_kv(body, "item_type").map(str::to_string);
+            let item_id = extract_kv(body, "item_id").map(str::to_string);
+
+            if let Some(tool) = tool_name {
+                return Some(CodexEvent::ToolActivity {
+                    thread_id,
+                    turn_id,
+                    tool_name: tool,
+                    host_duration_ms: None,
+                    outcome: None,
+                    timestamp,
+                });
+            }
+            if wait_ms.is_some() || item_type.is_some() {
+                let mut timing = TimingBreakdown::default();
+                let mut rows = Vec::new();
+                if let Some(ms) = wait_ms {
+                    timing.receive_wait_ms = Some(ms);
+                    rows.push(MetadataRow::new(
+                        "codex.response.receive_wait_ms",
+                        format!("{ms:.2} ms"),
+                        "duration",
+                        None,
+                        "timing",
+                    ));
+                }
+                if let Some(it) = &item_type {
+                    rows.push(MetadataRow::new("item_type", it, "string", None, "stream"));
+                }
+                if let Some(iid) = &item_id {
+                    rows.push(MetadataRow::new("item_id", iid, "string", None, "id"));
+                }
+                if let Some(e) = &effort {
+                    rows.push(MetadataRow::new("codex.request.reasoning_effort", e, "string", None, "model"));
+                }
+                let sanitized_json = json!({
+                    "source": "codex_core::stream_events_utils",
+                    "log_id": id,
+                    "thread_id": thread_id,
+                    "turn_id": turn_id,
+                    "request_model": model,
+                    "item_type": item_type,
+                    "item_id": item_id,
+                    "timing": timing,
+                });
+                return Some(CodexEvent::Response(Box::new(ResponseRecord {
+                    id: format!("codex-stream-{id}"),
+                    provider: Provider::Codex,
+                    thread_id,
+                    turn_id,
+                    response_id: item_id,
+                    request_id: None,
+                    timestamp,
+                    request_model: model.clone(),
+                    response_model: model,
+                    status_badge: item_type.unwrap_or_else(|| "Stream event".into()),
+                    matched_by: "stream_events_utils".into(),
+                    connection_reused: None,
+                    request_start_ms: Some(timestamp.timestamp_millis()),
+                    timing,
+                    usage: UsageStats::default(),
+                    headers: BTreeMap::new(),
+                    rows,
+                    sanitized_json,
+                })));
+            }
+            None
+        }
+        "codex_code_mode::timing" => {
+            let tool = extract_kv(body, "tool_name")?.to_string();
+            let outcome = extract_kv(body, "outcome").map(str::to_string);
+            let dur_ms = extract_kv(body, "code_mode_host_duration_ns")
+                .and_then(|s| s.parse::<f64>().ok())
+                .map(|ns| ns / 1_000_000.0);
+            Some(CodexEvent::ToolActivity {
+                thread_id,
+                turn_id,
+                tool_name: tool,
+                host_duration_ms: dur_ms,
+                outcome,
+                timestamp,
+            })
+        }
+        "codex_core::session::turn" => {
+            let total = extract_kv(body, "total_usage_tokens").and_then(|s| s.parse::<u64>().ok());
+            let scope_limit = parse_some_u64(extract_kv(body, "auto_compact_scope_limit"));
+            let ctx_limit = parse_some_u64(extract_kv(body, "full_context_window_limit"));
+            let needs_follow = extract_kv(body, "model_needs_follow_up").map(str::to_string);
+            let limit_reached = extract_kv(body, "token_limit_reached").map(str::to_string);
+            if total.is_none() && ctx_limit.is_none() {
+                return None;
+            }
+            let mut rows = Vec::new();
+            if let Some(t) = total {
+                rows.push(MetadataRow::new("total_usage_tokens", t.to_string(), "number", None, "usage"));
+            }
+            if let Some(l) = ctx_limit {
+                rows.push(MetadataRow::new("full_context_window_limit", l.to_string(), "number", None, "usage"));
+            }
+            if let Some(s) = scope_limit {
+                rows.push(MetadataRow::new("auto_compact_scope_limit", s.to_string(), "number", None, "usage"));
+            }
+            if let Some(n) = &needs_follow {
+                rows.push(MetadataRow::new("model_needs_follow_up", n, "boolean", None, "state"));
+            }
+            if let Some(lr) = &limit_reached {
+                rows.push(MetadataRow::new("token_limit_reached", lr, "boolean", None, "usage"));
+            }
+            let usage = UsageStats {
+                total_tokens: total,
+                context_limit: ctx_limit,
+                auto_compact_limit: scope_limit,
+                ..Default::default()
+            };
+            let sanitized_json = json!({
+                "source": "codex_core::session::turn",
+                "log_id": id,
+                "thread_id": thread_id,
+                "turn_id": turn_id,
+                "usage": usage,
+                "model_needs_follow_up": needs_follow,
+                "token_limit_reached": limit_reached,
+            });
+            Some(CodexEvent::Response(Box::new(ResponseRecord {
+                id: format!("codex-tok-{id}"),
+                provider: Provider::Codex,
+                thread_id,
+                turn_id,
+                response_id: None,
+                request_id: None,
+                timestamp,
+                request_model: model.clone(),
+                response_model: model,
+                status_badge: "Token usage".into(),
+                matched_by: "session_turn_usage".into(),
+                connection_reused: None,
+                request_start_ms: Some(timestamp.timestamp_millis()),
+                timing: TimingBreakdown::default(),
+                usage,
+                headers: BTreeMap::new(),
+                rows,
+                sanitized_json,
+            })))
+        }
+        _ => None,
+    }
+}
+
+/// Parses a single JSONL line from `~/.codex/sessions/**/rollout-*.jsonl`.
+pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<CodexEvent> {
+    let v: Value = serde_json::from_str(line.trim()).ok()?;
+    let timestamp = v
+        .get("timestamp")
+        .and_then(Value::as_str)
+        .and_then(parse_timestamp)
+        .unwrap_or_else(Utc::now);
+    let typ = v.get("type").and_then(Value::as_str)?;
+    let payload = v.get("payload")?;
+
+    match typ {
+        "session_meta" => {
+            let tid = payload
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or(fallback_thread_id)
+                .to_string();
+            let cwd = payload.get("cwd").and_then(Value::as_str).map(str::to_string);
+            let model = payload.get("model").and_then(Value::as_str).map(str::to_string);
+            let parent = payload
+                .get("source")
+                .and_then(|s| s.get("subagent"))
+                .and_then(|s| s.get("thread_spawn"))
+                .and_then(|s| s.get("parent_thread_id"))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            Some(CodexEvent::ThreadMeta {
+                thread_id: tid,
+                model,
+                cwd,
+                transport: None,
+                reasoning_effort: None,
+                turn_id: None,
+                parent_thread_id: parent,
+                timestamp,
+            })
+        }
+        "event_msg" => {
+            let ev_type = payload.get("type").and_then(Value::as_str)?;
+            let tid = payload
+                .get("thread_id")
+                .and_then(Value::as_str)
+                .unwrap_or(fallback_thread_id)
+                .to_string();
+            let turn_id = payload
+                .get("turn_id")
+                .or_else(|| payload.get("turn_attribution").and_then(|a| a.get("turn_id")))
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            match ev_type {
+                "task_started" => Some(CodexEvent::TurnStarted {
+                    thread_id: tid,
+                    turn_id,
+                    timestamp,
+                }),
+                "task_complete" => Some(CodexEvent::TurnCompleted {
+                    thread_id: tid,
+                    turn_id,
+                    timestamp,
+                }),
+                "token_count" => {
+                    let total_obj = payload.get("info")?.get("total_token_usage")?;
+                    let usage = UsageStats {
+                        input_tokens: total_obj.get("input_tokens").and_then(Value::as_u64),
+                        cached_input_tokens: total_obj
+                            .get("cached_input_tokens")
+                            .and_then(Value::as_u64),
+                        cache_write_tokens: total_obj
+                            .get("cache_write_input_tokens")
+                            .and_then(Value::as_u64),
+                        output_tokens: total_obj.get("output_tokens").and_then(Value::as_u64),
+                        reasoning_tokens: total_obj
+                            .get("reasoning_output_tokens")
+                            .and_then(Value::as_u64),
+                        total_tokens: total_obj.get("total_tokens").and_then(Value::as_u64),
+                        context_limit: None,
+                        auto_compact_limit: None,
+                    };
+                    let mut rows = Vec::new();
+                    if let Some(i) = usage.input_tokens {
+                        rows.push(MetadataRow::new("input_tokens", i.to_string(), "number", None, "usage"));
+                    }
+                    if let Some(c) = usage.cached_input_tokens {
+                        rows.push(MetadataRow::new("cached_input_tokens", c.to_string(), "number", None, "cache"));
+                    }
+                    if let Some(o) = usage.output_tokens {
+                        rows.push(MetadataRow::new("output_tokens", o.to_string(), "number", None, "usage"));
+                    }
+                    if let Some(r) = usage.reasoning_tokens {
+                        rows.push(MetadataRow::new("reasoning_output_tokens", r.to_string(), "number", None, "usage"));
+                    }
+                    if let Some(pct) = usage.cache_hit_pct() {
+                        rows.push(MetadataRow::new("cache_hit_pct", format!("{pct:.1}%"), "percent", None, "cache"));
+                    }
+                    let ordinal = v.get("ordinal").and_then(Value::as_u64).unwrap_or(0);
+                    Some(CodexEvent::Response(Box::new(ResponseRecord {
+                        id: format!("codex-rollout-tok-{tid}-{ordinal}"),
+                        provider: Provider::Codex,
+                        thread_id: tid.clone(),
+                        turn_id: turn_id.clone(),
+                        response_id: None,
+                        request_id: None,
+                        timestamp,
+                        request_model: None,
+                        response_model: None,
+                        status_badge: "Token usage".into(),
+                        matched_by: "rollout_token_count".into(),
+                        connection_reused: None,
+                        request_start_ms: Some(timestamp.timestamp_millis()),
+                        timing: TimingBreakdown::default(),
+                        usage: usage.clone(),
+                        headers: BTreeMap::new(),
+                        rows,
+                        sanitized_json: json!({
+                            "source": "codex_rollout",
+                            "thread_id": tid,
+                            "turn_id": turn_id,
+                            "usage": usage,
+                        }),
+                    })))
+                }
+                _ => None,
+            }
+        }
+        "response_item" => {
+            let item_type = payload.get("type").and_then(Value::as_str)?;
+            if item_type == "message"
+                && payload.get("role").and_then(Value::as_str) == Some("assistant")
+            {
+                let item_id = payload.get("id").and_then(Value::as_str).map(str::to_string);
+                let status = payload
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("completed");
+                let badge = if status == "completed" {
+                    "Final answer"
+                } else {
+                    status
+                };
+                let rows = vec![
+                    MetadataRow::new("response.status", status, "string", None, "state"),
+                    MetadataRow::new(
+                        "response_id",
+                        item_id.clone().unwrap_or_else(|| "—".into()),
+                        "id",
+                        None,
+                        "id",
+                    ),
+                ];
+                let ordinal = v.get("ordinal").and_then(Value::as_u64).unwrap_or(0);
+                Some(CodexEvent::Response(Box::new(ResponseRecord {
+                    id: format!("codex-msg-{fallback_thread_id}-{ordinal}"),
+                    provider: Provider::Codex,
+                    thread_id: fallback_thread_id.to_string(),
+                    turn_id: None,
+                    response_id: item_id.clone(),
+                    request_id: None,
+                    timestamp,
+                    request_model: None,
+                    response_model: None,
+                    status_badge: badge.into(),
+                    matched_by: "rollout_response_item".into(),
+                    connection_reused: None,
+                    request_start_ms: Some(timestamp.timestamp_millis()),
+                    timing: TimingBreakdown::default(),
+                    usage: UsageStats::default(),
+                    headers: BTreeMap::new(),
+                    rows,
+                    sanitized_json: json!({
+                        "source": "codex_rollout_message",
+                        "thread_id": fallback_thread_id,
+                        "response_id": item_id,
+                        "status": status,
+                    }),
+                })))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+pub fn phase_from_codex_turn(active: bool) -> ThreadPhase {
+    if active {
+        ThreadPhase::Thinking
+    } else {
+        ThreadPhase::Idle
+    }
+}
+
+fn parse_some_u64(raw: Option<&str>) -> Option<u64> {
+    let s = raw?;
+    if let Some(inner) = s.strip_prefix("Some(").and_then(|v| v.strip_suffix(')')) {
+        inner.parse::<u64>().ok()
+    } else {
+        s.parse::<u64>().ok()
+    }
+}
+
+fn extract_json_headers(text: &str) -> Vec<(String, String)> {
+    let Some(start) = text.find("headers={") else {
+        return Vec::new();
+    };
+    let json_start = start + "headers=".len();
+    let bytes = text.as_bytes();
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut escape = false;
+    let mut end = None;
+    for (offset, &b) in bytes[json_start..].iter().enumerate() {
+        if escape {
+            escape = false;
+            continue;
+        }
+        if b == b'\\' && in_str {
+            escape = true;
+            continue;
+        }
+        if b == b'"' {
+            in_str = !in_str;
+            continue;
+        }
+        if !in_str {
+            if b == b'{' {
+                depth += 1;
+            } else if b == b'}' {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(json_start + offset + 1);
+                    break;
+                }
+            }
+        }
+    }
+    let Some(end_idx) = end else { return Vec::new() };
+    let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&text[json_start..end_idx]) else {
+        return Vec::new();
+    };
+    map.into_iter()
+        .map(|(k, v)| match v {
+            Value::String(s) => (k, s),
+            other => (k, other.to_string()),
+        })
+        .collect()
+}
+
+fn tail_snippet(s: &str, max_chars: usize) -> &str {
+    let total = s.chars().count();
+    if total <= max_chars {
+        return s;
+    }
+    let start_byte = s
+        .char_indices()
+        .nth(total - max_chars)
+        .map(|(i, _)| i)
+        .unwrap_or(0);
+    &s[start_byte..]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_codex_http_and_strips_auth() {
+        let body = r#"Request completed method=POST url=https://chatgpt.com/backend-api/codex/responses status=200 OK headers={"x-oai-request-id": "req_123", "x-codex-safety-buffering-enabled": "true", "authorization": "Bearer secret", "server-timing": "total;dur=3648.7, pre_inference;dur=48.8"}"#;
+        let ev = parse_codex_log_row(42, 1798700324, 0, "DEBUG", "codex_http_client::client", body, Some("tid-1")).unwrap();
+        match ev {
+            CodexEvent::Response(rec) => {
+                assert_eq!(rec.thread_id, "tid-1");
+                assert_eq!(rec.request_id.as_deref(), Some("req_123"));
+                assert!(!rec.headers.contains_key("authorization"));
+                assert_eq!(rec.timing.server_timing_total_ms, Some(3648.7));
+            }
+            _ => panic!("expected Response"),
+        }
+    }
+
+    #[test]
+    fn parses_codex_ws_span_and_token_usage() {
+        let ws = r#"session_loop{thread_id=01a2c4e4}:turn{model=gpt-6.3-astra}:model_client.stream_responses_websocket{model=gpt-6.3-astra wire_api=responses transport="responses_websocket" turn.has_metadata_header=true websocket.warmup=false api.path="/responses"}: non-incremental request reason="input_mismatch""#;
+        let ev = parse_codex_log_row(9, 1798700000, 0, "TRACE", "codex_core::client", ws, None).unwrap();
+        assert!(matches!(ev, CodexEvent::Response(r) if r.connection_reused == Some(false)));
+
+        let tok = r#"turn_id=01a2ca80 total_usage_tokens=167644 auto_compact_scope_limit=Some(244800) full_context_window_limit=Some(258400) model_needs_follow_up=true token_limit_reached=false"#;
+        let ev2 = parse_codex_log_row(10, 1798700001, 0, "TRACE", "codex_core::session::turn", tok, Some("01a2c4e4")).unwrap();
+        assert!(matches!(ev2, CodexEvent::Response(r) if r.usage.total_tokens == Some(167644) && r.usage.context_limit == Some(258400)));
+    }
+}

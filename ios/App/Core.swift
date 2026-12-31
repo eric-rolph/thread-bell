@@ -1,0 +1,121 @@
+import Foundation
+
+/// Swift wrapper around the shared `thread-bell-bridge` Rust core.
+enum Core {
+    struct Settings: Codable, Equatable {
+        var claude = true
+        var codex = true
+        var antigravity = true
+        var sound = false
+        var alertOnStuck = true
+        var alertOnSuspectStall = false
+        var alertOnRateLimit = true
+        var alertOnError = true
+        var alertOnComplete = true
+        var thinkingWarnSecs = 90
+        var thinkingStuckSecs = 180
+        var toolWarnSecs = 180
+        var toolStuckSecs = 360
+        var minCompleteAlertSecs = 60
+        var autoSelectNewChats = true
+        var lanSyncEnabled = false
+        var alertWebhookUrl: String?
+    }
+
+    struct NotificationPayload: Decodable {
+        var title: String
+        var body: String
+        var footer: String
+        var url: String?
+        var tag: String
+    }
+
+    struct MetadataRow: Decodable, Identifiable {
+        var key: String
+        var value: String
+        var valueType: String
+        var count: Int?
+        var category: String
+        var id: String { "\(category)-\(key)-\(value)" }
+    }
+
+    struct ResponseRecord: Decodable, Identifiable {
+        var id: String
+        var provider: String
+        var threadId: String
+        var responseModel: String?
+        var requestModel: String?
+        var statusBadge: String
+        var matchedBy: String
+        var timestamp: String
+        var rows: [MetadataRow]
+    }
+
+    struct ThreadItem: Decodable, Identifiable {
+        var provider: String
+        var threadId: String
+        var shortId: String
+        var title: String
+        var model: String?
+        var phase: String
+        var phaseDetail: String
+        var isActive: Bool
+        var lastEventAt: String
+        var tokensUsed: Int?
+        var contextLimit: Int?
+        var capturedCount: Int
+        var recentResponses: [ResponseRecord]
+        var id: String { "\(provider):\(threadId)" }
+    }
+
+    struct AlertItem: Decodable, Identifiable {
+        var id: String
+        var provider: String
+        var kind: String
+        var threadId: String
+        var title: String
+        var detail: String
+        var timestamp: String
+        var acknowledged: Bool
+    }
+
+    struct ObserverState: Decodable {
+        var active: Bool
+        var durationMinutes: Int?
+        var capturedCount: Int
+        var filterErrors: Int
+    }
+
+    struct Output: Decodable {
+        var state: String
+        var notification: NotificationPayload?
+        var observer: ObserverState
+        var threads: [ThreadItem]
+        var alerts: [AlertItem]
+    }
+
+    static func process(state: String?, settings: Settings, snapshotJSON: Data, now: Int) -> Output? {
+        guard let snapObj = try? JSONSerialization.jsonObject(with: snapshotJSON) else { return nil }
+        let enc = JSONEncoder()
+        enc.keyEncodingStrategy = .convertToSnakeCase
+        guard let setData = try? enc.encode(settings),
+              let setObj = try? JSONSerialization.jsonObject(with: setData)
+        else { return nil }
+
+        let body: [String: Any] = [
+            "state": state as Any? ?? NSNull(),
+            "settings": setObj,
+            "snapshot": snapObj,
+            "now": now,
+        ]
+        guard let payload = try? JSONSerialization.data(withJSONObject: body),
+              let cStr = String(data: payload, encoding: .utf8),
+              let raw = thread_bell_process(cStr)
+        else { return nil }
+        defer { thread_bell_free(raw) }
+        let outStr = String(cString: raw)
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .convertFromSnakeCase
+        return try? dec.decode(Output.self, from: Data(outStr.utf8))
+    }
+}

@@ -1,0 +1,180 @@
+import SwiftUI
+import UserNotifications
+
+struct RootView: View {
+    @Environment(TrackerClient.self) private var client
+    @State private var selectedThread: Core.ThreadItem?
+
+    var body: some View {
+        TabView {
+            LiveThreadsView(selectedThread: $selectedThread)
+                .tabItem { Label("Live", systemImage: "waveform.path.ecg") }
+            MetadataView(thread: selectedThread ?? client.threads.first)
+                .tabItem { Label("Metadata", systemImage: "list.bullet.rectangle") }
+            AlertsView()
+                .tabItem { Label("Alerts", systemImage: "bell.badge") }
+            SettingsView()
+                .tabItem { Label("Settings", systemImage: "gearshape") }
+        }
+        .tint(Color(red: 0.055, green: 0.435, blue: 0.337))
+    }
+}
+
+struct LiveThreadsView: View {
+    @Environment(TrackerClient.self) private var client
+    @Binding var selectedThread: Core.ThreadItem?
+    @State private var filter = "all"
+
+    var filtered: [Core.ThreadItem] {
+        client.threads.filter { filter == "all" || $0.provider == filter }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        Label(client.observerActive ? "Observer on" : "Observer off",
+                              systemImage: client.observerActive ? "record.circle.fill" : "circle")
+                            .foregroundStyle(client.observerActive ? .green : .secondary)
+                        Spacer()
+                        Button(client.observerActive ? "Stop" : "Start 5m") {
+                            Task { await client.toggleObserver(durationMinutes: 5) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    Text(client.statusText).font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
+                    Picker("Provider", selection: $filter) {
+                        Text("All").tag("all")
+                        Text("Codex").tag("codex")
+                        Text("Claude").tag("claude")
+                        Text("Antigravity").tag("antigravity")
+                    }
+                    .pickerStyle(.segmented)
+                }
+                Section("Threads") {
+                    if filtered.isEmpty {
+                        ContentUnavailableView("No threads yet", systemImage: "tray",
+                                               description: Text("Pair with your Windows or Mac Thread Bell host in Settings."))
+                    } else {
+                        ForEach(filtered) { t in
+                            Button {
+                                selectedThread = t
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(t.provider.uppercased()).font(.caption2.bold()).foregroundStyle(.secondary)
+                                        Spacer()
+                                        Text(t.phase.replacingOccurrences(of: "_", with: " ").capitalized)
+                                            .font(.caption.bold())
+                                            .foregroundStyle(t.phase == "stuck" ? .red : (t.isActive ? .blue : .green))
+                                    }
+                                    Text(t.model ?? t.provider).font(.headline)
+                                    Text(t.title).font(.subheadline).lineLimit(1)
+                                    Text("\(t.shortId) · \(t.capturedCount) captured").font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Thread Bell")
+            .refreshable { await client.refresh() }
+            .task { await client.refresh() }
+        }
+    }
+}
+
+struct MetadataView: View {
+    let thread: Core.ThreadItem?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let t = thread {
+                    Section(t.title) {
+                        Text("Thread \(t.threadId)").font(.caption.monospaced())
+                        if let m = t.model { Text("Model: \(m)").font(.subheadline) }
+                    }
+                    ForEach(t.recentResponses) { resp in
+                        Section("\(resp.responseModel ?? resp.requestModel ?? resp.provider) · \(resp.statusBadge)") {
+                            ForEach(resp.rows) { row in
+                                HStack(alignment: .top) {
+                                    Text(row.key).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text(row.count.map { "\(row.value) × \($0)" } ?? row.value)
+                                        .font(.caption.monospaced())
+                                        .multilineTextAlignment(.trailing)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ContentUnavailableView("Select a thread", systemImage: "doc.text.magnifyingglass")
+                }
+            }
+            .navigationTitle("Metadata")
+        }
+    }
+}
+
+struct AlertsView: View {
+    @Environment(TrackerClient.self) private var client
+
+    var body: some View {
+        NavigationStack {
+            List(client.alerts) { alert in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(alert.provider.capitalized) · \(alert.kind.replacingOccurrences(of: "_", with: " "))")
+                        .font(.headline)
+                        .foregroundStyle(alert.kind == "stuck" ? .red : .primary)
+                    Text(alert.detail).font(.subheadline)
+                    Text(alert.title).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .overlay {
+                if client.alerts.isEmpty {
+                    ContentUnavailableView("No alerts yet", systemImage: "bell")
+                }
+            }
+            .navigationTitle("Alerts")
+        }
+    }
+}
+
+struct SettingsView: View {
+    @Environment(TrackerClient.self) private var client
+
+    var body: some View {
+        @Bindable var client = client
+        NavigationStack {
+            Form {
+                Section("Desktop Host Pairing") {
+                    TextField("http://192.168.1.50:17840", text: $client.hostURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Bearer pairing token", text: $client.pairingToken)
+                    Button("Sync now") { Task { await client.refresh() } }
+                }
+                Section("Notifications") {
+                    Button("Allow notifications") {
+                        Task {
+                            _ = try? await UNUserNotificationCenter.current()
+                                .requestAuthorization(options: [.alert, .sound])
+                        }
+                    }
+                    Toggle("Codex", isOn: $client.settings.codex)
+                    Toggle("Claude Code", isOn: $client.settings.claude)
+                    Toggle("Antigravity", isOn: $client.settings.antigravity)
+                    Toggle("Stuck alerts", isOn: $client.settings.alertOnStuck)
+                    Toggle("Play sound", isOn: $client.settings.sound)
+                }
+            }
+            .navigationTitle("Settings")
+        }
+    }
+}

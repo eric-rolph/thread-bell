@@ -1,0 +1,24 @@
+name: ThreadBell
+options:
+  bundleIdPrefix: io.github.eric-rolph
+targets:
+  ThreadBell:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.eric-rolph.thread-bell
+        SWIFT_OBJC_BRIDGING_HEADER: App/Bridge.h
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/../target/aarch64-apple-ios/release
+        OTHER_LDFLAGS: -lthread_bell_bridge
+    info:
+      path: App/Info.plist
+      properties:
+        BGTaskSchedulerPermittedIdentifiers:
+          - io.github.eric-rolph.thread-bell.check
+        UIBackgroundModes:
+          - fetch
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
