@@ -451,13 +451,17 @@ pub enum AlertKind {
     Error,
     NeedsInput,
     Completed,
+    TrackingBeacon,
 }
 
 impl AlertKind {
     pub fn is_urgent(self) -> bool {
         matches!(
             self,
-            AlertKind::Stuck | AlertKind::RateLimited | AlertKind::Error
+            AlertKind::Stuck
+                | AlertKind::RateLimited
+                | AlertKind::Error
+                | AlertKind::TrackingBeacon
         )
     }
 }
@@ -492,6 +496,7 @@ pub struct AlertSettings {
     pub alert_on_rate_limit: bool,
     pub alert_on_error: bool,
     pub alert_on_complete: bool,
+    pub alert_on_tracker: bool,
     pub thinking_warn_secs: u64,
     pub thinking_stuck_secs: u64,
     pub tool_warn_secs: u64,
@@ -514,6 +519,7 @@ impl Default for AlertSettings {
             alert_on_rate_limit: true,
             alert_on_error: true,
             alert_on_complete: true,
+            alert_on_tracker: true,
             thinking_warn_secs: 90,
             thinking_stuck_secs: 180,
             tool_warn_secs: 180,
@@ -554,6 +560,7 @@ impl AlertSettings {
             AlertKind::Error => self.alert_on_error,
             AlertKind::NeedsInput => true,
             AlertKind::Completed => self.alert_on_complete,
+            AlertKind::TrackingBeacon => self.alert_on_tracker,
         }
     }
 }
@@ -598,6 +605,8 @@ pub struct TrackerSnapshot {
     pub global_stats: GlobalStats,
     pub threads: Vec<ThreadSummary>,
     pub alerts: Vec<AlertEvent>,
+    #[serde(default)]
+    pub forensics: crate::forensics::ForensicAudit,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -609,6 +618,8 @@ pub struct TrackerState {
     pub observer: ObserverState,
     pub threads: BTreeMap<String, ThreadSummary>,
     pub alerts: Vec<AlertEvent>,
+    #[serde(default)]
+    pub forensics: crate::forensics::ForensicAudit,
     #[serde(default)]
     pub alerted_keys: HashSet<String>,
     #[serde(default)]
@@ -709,6 +720,102 @@ impl TrackerState {
 
     pub fn is_snoozed(&self, now: DateTime<Utc>) -> bool {
         self.snoozed_until.is_some_and(|until| until > now)
+    }
+
+    pub fn record_beacon(
+        &mut self,
+        beacon: crate::forensics::BeaconEvent,
+        now: DateTime<Utc>,
+    ) -> Option<AlertEvent> {
+        if self
+            .forensics
+            .recent_beacons
+            .iter()
+            .any(|b| b.id == beacon.id)
+        {
+            return None;
+        }
+        let is_cloaked = beacon.cloaked_first_party;
+        let beacon_id = beacon.id.clone();
+        let beacon_host = beacon.host.clone();
+        let beacon_tracker = beacon.tracker_name.clone();
+        let beacon_params = beacon.param_count;
+        let beacon_status = beacon.status_code;
+        let beacon_provider = beacon.provider.unwrap_or(Provider::Claude);
+        let beacon_ts = beacon.timestamp;
+
+        self.forensics.recent_beacons.insert(0, beacon);
+        self.forensics
+            .recent_beacons
+            .truncate(crate::forensics::MAX_BEACONS);
+        self.recompute_forensic_counters(now);
+
+        if is_cloaked && self.settings.alert_on_tracker && !self.is_snoozed(now) {
+            let alert_key = format!("beacon:{beacon_id}");
+            if !self.alerted_keys.contains(&alert_key) {
+                self.alerted_keys.insert(alert_key);
+                self.alert_seq = self.alert_seq.saturating_add(1);
+                let status_str = beacon_status
+                    .map(|c| format!("HTTP {c}"))
+                    .unwrap_or_else(|| "observed".into());
+                let alert = AlertEvent {
+                    id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
+                    provider: beacon_provider,
+                    kind: AlertKind::TrackingBeacon,
+                    thread_id: format!("beacon:{beacon_host}"),
+                    turn_id: None,
+                    title: beacon_tracker,
+                    model: None,
+                    elapsed_secs: (now - beacon_ts).num_seconds().max(0),
+                    detail: format!(
+                        "Cloaked beacon to {beacon_host} ({beacon_params} params, {status_str})"
+                    ),
+                    timestamp: now,
+                    acknowledged: false,
+                };
+                self.alerts.insert(0, alert.clone());
+                self.alerts.truncate(MAX_ALERTS);
+                return Some(alert);
+            }
+        }
+        None
+    }
+
+    pub fn update_forensic_scan(
+        &mut self,
+        mut scan: crate::forensics::ForensicAudit,
+        now: DateTime<Utc>,
+    ) {
+        let existing_beacons = std::mem::take(&mut self.forensics.recent_beacons);
+        scan.recent_beacons = existing_beacons;
+        self.forensics = scan;
+        self.recompute_forensic_counters(now);
+    }
+
+    fn recompute_forensic_counters(&mut self, now: DateTime<Utc>) {
+        let today = now.date_naive();
+        let today_live = self
+            .forensics
+            .recent_beacons
+            .iter()
+            .filter(|b| b.timestamp.date_naive() == today)
+            .count() as u64;
+        self.forensics.beacons_today = today_live;
+        self.forensics.total_beacons =
+            (self.forensics.recent_beacons.len() as u64).max(self.forensics.codex_analytics_count);
+
+        let mut active_set: HashSet<String> = HashSet::new();
+        for f in &self.forensics.findings {
+            if f.severity == crate::forensics::ForensicSeverity::ActiveTracker {
+                active_set.insert(f.id.clone());
+            }
+        }
+        for b in &self.forensics.recent_beacons {
+            if b.cloaked_first_party {
+                active_set.insert(b.host.clone());
+            }
+        }
+        self.forensics.active_trackers_count = active_set.len();
     }
 
     pub fn set_watched(&mut self, provider: Provider, thread_id: &str, watched: bool) {
@@ -1418,6 +1525,7 @@ impl TrackerState {
             global_stats,
             threads,
             alerts: self.alerts.clone(),
+            forensics: self.forensics.clone(),
         }
     }
 }

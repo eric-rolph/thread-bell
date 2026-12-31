@@ -87,6 +87,7 @@ fn headline_suffix(a: &AlertEvent) -> String {
         AlertKind::Error => "error".into(),
         AlertKind::NeedsInput => "waiting for input".into(),
         AlertKind::Completed => format!("done ({})", format_duration(a.elapsed_secs)),
+        AlertKind::TrackingBeacon => "tracking beacon".into(),
     }
 }
 
@@ -99,6 +100,7 @@ pub fn one(alert: &AlertEvent, dashboard_url: &str) -> Toast {
         AlertKind::Error => format!("{provider} turn error"),
         AlertKind::NeedsInput => format!("{provider} needs input"),
         AlertKind::Completed => format!("{provider} finished"),
+        AlertKind::TrackingBeacon => format!("{provider} tracking beacon"),
     };
     let model_part = alert
         .model
@@ -107,13 +109,17 @@ pub fn one(alert: &AlertEvent, dashboard_url: &str) -> Toast {
         .unwrap_or_default();
     let body = shorten(&format!("{model_part}{}", alert.detail), MAX_BODY_CHARS);
     let url = format!("{dashboard_url}?thread={}", alert.thread_id);
-    let tag = match (alert.provider, alert.kind) {
-        (crate::model::Provider::Codex, AlertKind::Stuck) => "codex-stuck",
-        (crate::model::Provider::Codex, _) => "codex-update",
-        (crate::model::Provider::Claude, AlertKind::Stuck) => "claude-stuck",
-        (crate::model::Provider::Claude, _) => "claude-update",
-        (crate::model::Provider::Antigravity, AlertKind::Stuck) => "antigravity-stuck",
-        (crate::model::Provider::Antigravity, _) => "antigravity-update",
+    let tag = if alert.kind == AlertKind::TrackingBeacon {
+        "tracking-beacon"
+    } else {
+        match (alert.provider, alert.kind) {
+            (crate::model::Provider::Codex, AlertKind::Stuck) => "codex-stuck",
+            (crate::model::Provider::Codex, _) => "codex-update",
+            (crate::model::Provider::Claude, AlertKind::Stuck) => "claude-stuck",
+            (crate::model::Provider::Claude, _) => "claude-update",
+            (crate::model::Provider::Antigravity, AlertKind::Stuck) => "antigravity-stuck",
+            (crate::model::Provider::Antigravity, _) => "antigravity-update",
+        }
     };
     Toast {
         title,

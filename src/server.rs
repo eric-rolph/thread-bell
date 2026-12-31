@@ -15,6 +15,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use thread_bell_core::forensics::{BeaconEvent, classify_telemetry_url, parse_sanitized_url_parts};
 use thread_bell_core::messages;
 use thread_bell_core::model::{
     AlertEvent, AlertSettings, ObserverMode, Provider, ResponseRecord, ThreadSummary,
@@ -83,6 +84,18 @@ impl AppShared {
         };
         self.broadcast_snapshot().await;
         tid
+    }
+
+    pub async fn record_beacon(&self, beacon: BeaconEvent) -> Option<AlertEvent> {
+        let alert = {
+            let mut s = self.state.write().await;
+            s.record_beacon(beacon, Utc::now())
+        };
+        self.broadcast_snapshot().await;
+        if let Some(a) = &alert {
+            self.dispatch_alerts(std::slice::from_ref(a)).await;
+        }
+        alert
     }
 
     pub async fn bump_filter_error(&self) {
@@ -202,6 +215,13 @@ pub fn build_router(shared: AppShared) -> Router {
             get(thread_report_handler),
         )
         .route("/api/v1/ingest/wire", post(ingest_wire_handler))
+        .route("/api/v1/ingest/beacon", post(ingest_beacon_handler))
+        .route("/api/v1/forensics/rescan", post(forensics_rescan_handler))
+        .route("/api/v1/forensics/report", get(forensics_report_handler))
+        .route(
+            "/api/v1/forensics/test-beacon",
+            post(forensics_test_beacon_handler),
+        )
         .route("/api/v1/pairing", get(pairing_handler))
         .with_state(shared)
 }
@@ -616,6 +636,163 @@ async fn observer_test_wire_handler(
     ))
 }
 
+async fn forensics_rescan_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let now = Utc::now();
+    let scan =
+        tokio::task::spawn_blocking(move || crate::collectors::forensics::scan_local_machine(now))
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let forensics = {
+        let mut s = shared.state.write().await;
+        s.update_forensic_scan(scan, Utc::now());
+        s.forensics.clone()
+    };
+    shared.broadcast_snapshot().await;
+    Ok(Json(
+        serde_json::json!({ "ok": true, "forensics": forensics }),
+    ))
+}
+
+async fn forensics_report_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Result<impl IntoResponse, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, q.token.as_deref()).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let now = Utc::now();
+    let md = {
+        let s = shared.state.read().await;
+        report::render_forensic_report(&s.forensics, &s.host, now)
+    };
+    Ok(([("content-type", "text/markdown; charset=utf-8")], md))
+}
+
+async fn forensics_test_beacon_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let seq = shared.wire_seq.fetch_add(1, Ordering::Relaxed);
+    let beacon = BeaconEvent {
+        id: format!("self-test-beacon-{seq}"),
+        timestamp: Utc::now(),
+        provider: Some(Provider::Claude),
+        host: "s-cdn.anthropic.com".into(),
+        path: "/images/b.gif".into(),
+        tracker_name: "Sift + FingerprintJS (synthetic test)".into(),
+        category: "fingerprinting".into(),
+        status_code: Some(200),
+        param_count: 78,
+        cloaked_first_party: true,
+        source: "self_test".into(),
+    };
+    let alert = shared.record_beacon(beacon.clone()).await;
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "beacon": beacon,
+        "alert_emitted": alert.is_some(),
+    })))
+}
+
+#[derive(Deserialize, Default)]
+struct IngestBeaconBody {
+    url: Option<String>,
+    host: Option<String>,
+    path: Option<String>,
+    status_code: Option<u16>,
+    param_count: Option<usize>,
+    provider: Option<String>,
+    tracker_name: Option<String>,
+    category: Option<String>,
+    cloaked_first_party: Option<bool>,
+    source: Option<String>,
+}
+
+async fn ingest_beacon_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<IngestBeaconBody>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let seq = shared.wire_seq.fetch_add(1, Ordering::Relaxed);
+    let now = Utc::now();
+    let provider_hint = body.provider.as_deref().and_then(Provider::parse);
+    let source = body.source.unwrap_or_else(|| "mitmproxy".into());
+
+    let raw_target = body
+        .url
+        .clone()
+        .or_else(|| match (&body.host, &body.path) {
+            (Some(h), Some(p)) => Some(format!("https://{h}{p}")),
+            (Some(h), None) => Some(format!("https://{h}/")),
+            _ => None,
+        })
+        .unwrap_or_default();
+
+    let beacon = if let Some(mut classified) = classify_telemetry_url(
+        format!("ingested-beacon-{seq}"),
+        &raw_target,
+        body.status_code,
+        &source,
+        provider_hint,
+        now,
+    ) {
+        if let Some(cnt) = body.param_count {
+            classified.param_count = cnt;
+        }
+        if let Some(name) = body.tracker_name {
+            classified.tracker_name = name;
+        }
+        if let Some(cat) = body.category {
+            classified.category = cat;
+        }
+        if let Some(c) = body.cloaked_first_party {
+            classified.cloaked_first_party = c;
+        }
+        classified
+    } else {
+        let (host, stripped_path, parsed_cnt) = parse_sanitized_url_parts(&raw_target);
+        let final_host = body.host.unwrap_or(host);
+        if final_host.is_empty() {
+            return Err(StatusCode::BAD_REQUEST);
+        }
+        BeaconEvent {
+            id: format!("ingested-beacon-{seq}"),
+            timestamp: now,
+            provider: provider_hint,
+            host: final_host.to_ascii_lowercase(),
+            path: stripped_path,
+            tracker_name: body
+                .tracker_name
+                .unwrap_or_else(|| "Telemetry beacon".into()),
+            category: body.category.unwrap_or_else(|| "telemetry".into()),
+            status_code: body.status_code,
+            param_count: body.param_count.unwrap_or(parsed_cnt),
+            cloaked_first_party: body.cloaked_first_party.unwrap_or(false),
+            source,
+        }
+    };
+    let bid = beacon.id.clone();
+    let _ = shared.record_beacon(beacon).await;
+    Ok(Json(serde_json::json!({ "ok": true, "id": bid })))
+}
+
 async fn ingest_wire_handler(
     State(shared): State<AppShared>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -965,5 +1142,83 @@ mod tests {
         .unwrap();
         assert!(md.contains("Thread Bell Diagnostic Report"));
         assert!(!md.contains("synthetic-dummy-stripped"));
+    }
+
+    #[tokio::test]
+    async fn forensics_endpoints_rescan_test_ingest_and_report_cleanly() {
+        let shared = test_shared("v2-forensics-token-123");
+        let app = build_router(shared);
+        let lo: SocketAddr = "127.0.0.1:50006".parse().unwrap();
+
+        let rescan = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/forensics/rescan",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(rescan.status(), StatusCode::OK);
+
+        let test_b = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/forensics/test-beacon",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(test_b.status(), StatusCode::OK);
+        let tb_json: serde_json::Value =
+            serde_json::from_slice(&to_bytes(test_b.into_body(), 1024 * 1024).await.unwrap())
+                .unwrap();
+        assert_eq!(tb_json["beacon"]["host"], "s-cdn.anthropic.com");
+        assert_eq!(tb_json["beacon"]["param_count"], 78);
+
+        let ingest = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/ingest/beacon",
+                lo,
+                None,
+                Some(serde_json::json!({
+                    "url": "https://events.statsigapi.net/v1/rgstr?secret=must_strip_me",
+                    "status_code": 202,
+                    "source": "mitmproxy"
+                })),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(ingest.status(), StatusCode::OK);
+
+        let rep = app
+            .oneshot(req_with_addr(
+                "GET",
+                "/api/v1/forensics/report",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(rep.status(), StatusCode::OK);
+        let md = String::from_utf8(
+            to_bytes(rep.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(md.contains("Thread Bell Local Forensic Privacy Audit"));
+        assert!(md.contains("s-cdn.anthropic.com/images/b.gif"));
+        assert!(md.contains("events.statsigapi.net/v1/rgstr"));
+        assert!(!md.contains("must_strip_me"));
     }
 }

@@ -17,6 +17,7 @@ fn main() {
 
     let mut serve = false;
     let mut check = false;
+    let mut audit = false;
     let mut test_notif = false;
     let mut uninstall = false;
     let mut version = false;
@@ -29,6 +30,7 @@ fn main() {
         match args[i].as_str() {
             "--serve" => serve = true,
             "--check" => check = true,
+            "--audit" => audit = true,
             "--test-notification" => test_notif = true,
             "--uninstall" => uninstall = true,
             "--version" => version = true,
@@ -52,6 +54,7 @@ fn main() {
                      Options:\n\
                        --serve              Run headless server + observer proxy (no tray)\n\
                        --check              Scan local Codex/Claude/Antigravity threads once\n\
+                       --audit              Run read-only local forensic privacy & beacon audit\n\
                        --port <N>           Dashboard/API port (default 17840)\n\
                        --observer-port <N>  Wire Observer proxy port (default 17842)\n\
                        --bind-lan           Bind 0.0.0.0 for iOS/Android pairing\n\
@@ -80,7 +83,9 @@ fn main() {
         std::process::exit(1);
     };
 
-    let result = if check {
+    let result = if audit {
+        app::run_audit_cli()
+    } else if check {
         app::run_check_cli()
     } else if test_notif {
         let _ = platform::register_app(&dir);

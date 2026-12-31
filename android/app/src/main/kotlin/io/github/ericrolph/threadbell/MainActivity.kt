@@ -92,6 +92,34 @@ fun ThreadBellScreen() {
                         List(arr.length()) { arr.getJSONObject(it) }
                     }.orEmpty().filter { filterProv == "all" || it.optString("provider") == filterProv }
                     Text(status, style = MaterialTheme.typography.bodySmall)
+                    output?.optJSONObject("forensics")?.let { f ->
+                        Spacer(Modifier.height(6.dp))
+                        val optSet = f.optInt("opt_outs_set", 0)
+                        val optTot = f.optInt("opt_outs_total", 5)
+                        val ufClean = f.optBoolean("umber_finch_clean", true)
+                        val beacons = f.optInt("total_beacons", 0)
+                        val activeTrackers = f.optInt("active_trackers_count", 0)
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (!ufClean || activeTrackers > 0) Color(0xFFFDECEB)
+                                else if (optSet < optTot) Color(0xFFFEF6E4)
+                                else Color(0xFFE9F6F1)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(
+                                    "Privacy Audit · Umber Finch: ${if (ufClean) "CLEAN" else "FOUND"}",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Text(
+                                    "Opt-outs $optSet/$optTot · $beacons beacons · $activeTrackers active cloaked trackers",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("all" to "All", "codex" to "Codex", "claude" to "Claude", "antigravity" to "AGY").forEach { (k, lbl) ->

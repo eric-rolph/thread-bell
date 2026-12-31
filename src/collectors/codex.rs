@@ -275,6 +275,9 @@ fn apply_codex_event(state: &mut TrackerState, ev: CodexEvent, now: DateTime<Utc
                 t.base_phase = Some(ThreadPhase::Thinking);
             }
         }
+        CodexEvent::Beacon(beacon) => {
+            state.record_beacon(beacon, now);
+        }
         CodexEvent::Signal {
             thread_id,
             turn_id,

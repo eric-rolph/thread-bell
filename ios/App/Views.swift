@@ -44,6 +44,22 @@ struct LiveThreadsView: View {
                         .buttonStyle(.borderedProminent)
                     }
                     Text(client.statusText).font(.footnote).foregroundStyle(.secondary)
+                    if let f = client.forensics {
+                        let optSet = f.optOutsSet ?? 0
+                        let optTot = f.optOutsTotal ?? 5
+                        let ufClean = f.umberFinchClean ?? true
+                        let beacons = f.totalBeacons ?? 0
+                        HStack {
+                            Label(ufClean ? "Umber Finch: CLEAN" : "Umber Finch: FOUND",
+                                  systemImage: ufClean ? "checkmark.shield" : "exclamationmark.shield")
+                                .font(.caption.bold())
+                                .foregroundStyle(ufClean ? .green : .red)
+                            Spacer()
+                            Text("Opt-outs \(optSet)/\(optTot) · \(beacons) beacons")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(optSet < optTot ? .orange : .secondary)
+                        }
+                    }
                 }
                 Section {
                     Picker("Provider", selection: $filter) {

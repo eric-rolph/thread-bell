@@ -12,6 +12,7 @@ enum Core {
         var alertOnRateLimit = true
         var alertOnError = true
         var alertOnComplete = true
+        var alertOnTracker = true
         var thinkingWarnSecs = 90
         var thinkingStuckSecs = 180
         var toolWarnSecs = 180
@@ -100,12 +101,22 @@ enum Core {
         var filterErrors: Int
     }
 
+    struct ForensicAuditSummary: Decodable {
+        var optOutsSet: Int?
+        var optOutsTotal: Int?
+        var activeTrackersCount: Int?
+        var totalBeacons: Int?
+        var umberFinchClean: Bool?
+        var persistentIdsFound: Int?
+    }
+
     struct Output: Decodable {
         var state: String
         var notification: NotificationPayload?
         var observer: ObserverState
         var threads: [ThreadItem]
         var alerts: [AlertItem]
+        var forensics: ForensicAuditSummary?
     }
 
     static func process(state: String?, settings: Settings, snapshotJSON: Data, now: Int) -> Output? {

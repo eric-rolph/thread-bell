@@ -17,6 +17,14 @@ LAN sync (`--bind-lan`, requiring a bearer pairing token for non-loopback reques
 Thread Bell never installs root CA certificates or modifies system trust stores. Optional webhook or
 `ntfy` alerts are sent only to the URL you explicitly configure.
 
+**Local Forensic Privacy Audit (strictly read-only, PII redacted).** The `Privacy Audit` tab and
+`--audit` CLI check key/file presence only (such as opt-out flags in `~/.claude/settings.json`,
+directory names for `umber-finch*` or `sentry`, and `COUNT(*)` telemetry queries on
+`~/.codex/logs_2.sqlite`). Persistent device IDs (`userID`, `machineID`, `installation_id`) are
+never read or displayed (always `[REDACTED]`), browser cookie/credential databases are never opened,
+query-string values on detected beacon URLs are stripped before storage, and Thread Bell never
+modifies your config files automatically.
+
 **What it stores.** Only your alert settings and local pairing token are written to your OS app data
 directory (`%LOCALAPPDATA%\Thread Bell` on Windows, `~/Library/Application Support/Thread Bell` on
 macOS). Run `thread-bell --uninstall` to remove them.

@@ -29,8 +29,10 @@ flowchart LR
   SRV --> WEB & IOS & AND
 ```
 
-## Highlights (v1.0.0)
+## Highlights (v2.0.0)
 
+- **Local Forensic Privacy Audit & Live Beacon Shield**: new `Privacy Audit` tab (and `thread-bell --audit` CLI) scans Codex, Claude Code, and Antigravity strictly read-only for telemetry opt-outs (`~/.claude/settings.json`), persistent device IDs (`[REDACTED]` presence only), `Umber Finch` / `Glistening Summit` / `Sentry` artifacts, and Codex `analytics-events` / `codex_otel` rows.
+- **Cloaked First-Party Tracker Detection**: flags `s-cdn.anthropic.com` / `images/*.gif` (Sift + FingerprintJS), `statsigapi.net`, `datadoghq.com`, `sentry.io`, and `analytics-events` live across Codex logs, Wire Observer, and the mitmproxy bridge — with query strings stripped before storage, optional tracker alerts, copyable opt-out JSON, and one-click Brave Shields / uBlock rules (`||s-cdn.anthropic.com^`).
 - **Thinking vs. Stuck Root-Cause Diagnosis**: distinguishes healthy thinking/tool calls from `tool_hang`, `subagent_blocked` (parent waiting on a stuck child thread), `rate_limit_backoff`, `context_pressure`, and `model_inference_stall` with a live silence progress bar.
 - **Turn Waterfall, Latency Sparkline & Cost Analytics**: pure-SVG waterfall spans, rolling median sparkline with spike markers, token/context breakdown, estimated USD spend, prompt-cache savings, and `tok/s` throughput.
 - **Response-to-Response `Δ` Diffing**: inline latency, token, cache-hit, model-switch, and header diffs vs the previous call.
@@ -46,6 +48,7 @@ flowchart LR
 ```powershell
 .\thread-bell.exe           # System tray + http://127.0.0.1:17840
 .\thread-bell.exe --check   # One-shot live scan across all 3 providers
+.\thread-bell.exe --audit   # Read-only forensic privacy & beacon audit report
 .\thread-bell.exe --serve --bind-lan  # Headless + LAN pairing for iOS/Android
 ```
 

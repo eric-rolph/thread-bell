@@ -1,5 +1,6 @@
 //! Parsers for Codex local SQLite logs (`logs_2.sqlite`), rollout JSONL, and state rows.
 
+use crate::forensics::{BeaconEvent, classify_telemetry_url};
 use crate::model::{
     AlertKind, MetadataRow, Provider, ResponseRecord, ThreadPhase, TimingBreakdown, UsageStats,
 };
@@ -40,6 +41,7 @@ pub enum CodexEvent {
         timestamp: DateTime<Utc>,
     },
     Response(Box<ResponseRecord>),
+    Beacon(BeaconEvent),
     Signal {
         thread_id: String,
         turn_id: Option<String>,
@@ -113,12 +115,23 @@ pub fn parse_codex_log_row(
         "codex_http_client::client" => {
             if let Some(pos) = body.find("Request completed") {
                 let tail = &body[pos..];
-                let url = extract_kv(tail, "url").unwrap_or("");
-                // Skip noisy analytics-events calls unless an error status occurred.
+                let url = extract_url(tail).unwrap_or("");
                 let status = extract_kv(tail, "status").unwrap_or("");
-                let is_analytics = url.contains("analytics-events");
-                if is_analytics && status.starts_with("200") {
-                    return None;
+                let status_code = status
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<u16>().ok());
+                // Capture telemetry/analytics calls as beacons instead of silently dropping them.
+                if let Some(beacon) = classify_telemetry_url(
+                    format!("codex-beacon-{id}"),
+                    url,
+                    status_code,
+                    "codex_logs",
+                    Some(Provider::Codex),
+                    timestamp,
+                ) && status.starts_with('2')
+                {
+                    return Some(CodexEvent::Beacon(beacon));
                 }
                 let method = extract_kv(tail, "method").unwrap_or("POST");
                 let raw_headers = extract_json_headers(tail);
@@ -873,6 +886,19 @@ fn extract_json_headers(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+fn extract_url(text: &str) -> Option<&str> {
+    let pos = text.find("url=")?;
+    let rest = &text[pos + 4..];
+    if let Some(quoted) = rest.strip_prefix('"') {
+        let end = quoted.find('"')?;
+        return Some(&quoted[..end]);
+    }
+    let end = rest
+        .find(|c: char| c.is_whitespace() || matches!(c, '}' | ',' | ';'))
+        .unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
 fn tail_snippet(s: &str, max_chars: usize) -> &str {
     let total = s.chars().count();
     if total <= max_chars {
@@ -937,5 +963,29 @@ mod tests {
         assert!(
             matches!(ev2, CodexEvent::Response(r) if r.usage.total_tokens == Some(220000) && r.anomalies.iter().any(|a| a.contains("auto-compact")))
         );
+    }
+
+    #[test]
+    fn emits_beacon_for_codex_analytics_events_200() {
+        let body = r#"Request completed method=POST url=https://chatgpt.com/backend-api/codex/analytics-events?uid=secret123 status=200 OK headers={}"#;
+        let ev = parse_codex_log_row(
+            77,
+            1798700324,
+            0,
+            "DEBUG",
+            "codex_http_client::client",
+            body,
+            Some("tid-1"),
+        )
+        .expect("expected Beacon event");
+        match ev {
+            CodexEvent::Beacon(b) => {
+                assert_eq!(b.tracker_name, "Codex Analytics");
+                assert_eq!(b.status_code, Some(200));
+                assert_eq!(b.path, "/backend-api/codex/analytics-events");
+                assert!(!b.path.contains("secret123"));
+            }
+            _ => panic!("expected Beacon"),
+        }
     }
 }

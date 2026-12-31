@@ -6,6 +6,7 @@ mod android;
 use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString, c_char};
+use thread_bell_core::forensics::ForensicAudit;
 use thread_bell_core::messages;
 use thread_bell_core::model::{
     AlertEvent, AlertSettings, ObserverState, ThreadSummary, TrackerSnapshot, TrackerState,
@@ -38,6 +39,7 @@ struct Output {
     observer: ObserverState,
     threads: Vec<ThreadSummary>,
     alerts: Vec<AlertEvent>,
+    forensics: ForensicAudit,
 }
 
 fn process(input_json: &str) -> Result<String, String> {
@@ -50,6 +52,7 @@ fn process(input_json: &str) -> Result<String, String> {
     state.host = input.snapshot.host.clone();
     state.settings = input.settings;
     state.observer = input.snapshot.observer;
+    state.forensics = input.snapshot.forensics;
 
     // Merge server-supplied threads into local state for mobile deduplication & alert evaluation.
     for thread in input.snapshot.threads {
@@ -81,6 +84,7 @@ fn process(input_json: &str) -> Result<String, String> {
         observer: snap.observer,
         threads: snap.threads,
         alerts: snap.alerts,
+        forensics: snap.forensics,
     };
     serde_json::to_string(&output).map_err(|e| e.to_string())
 }
@@ -152,11 +156,14 @@ mod tests {
             "observer": {},
             "settings": {},
             "threads": [t],
-            "alerts": []
+            "alerts": [],
+            "forensics": { "opt_outs_set": 2, "opt_outs_total": 5, "umber_finch_clean": true }
         });
         let first =
             call(&json!({ "state": null, "settings": {}, "snapshot": snap, "now": now })).unwrap();
         assert!(first["notification"].is_null());
+        assert_eq!(first["forensics"]["opt_outs_set"], 2);
+        assert_eq!(first["forensics"]["umber_finch_clean"], true);
 
         let mut t2 = t.clone();
         t2.active_turn_id = Some("turn-2".into());

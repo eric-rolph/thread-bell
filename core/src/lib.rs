@@ -1,3 +1,4 @@
+pub mod forensics;
 pub mod messages;
 pub mod model;
 pub mod parsers;

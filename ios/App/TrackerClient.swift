@@ -18,6 +18,7 @@ final class TrackerClient {
 
     private(set) var threads: [Core.ThreadItem] = []
     private(set) var alerts: [Core.AlertItem] = []
+    private(set) var forensics: Core.ForensicAuditSummary?
     private(set) var observerActive = false
     private(set) var lastSync: Date?
     private(set) var statusText = "Not paired yet"
@@ -50,6 +51,7 @@ final class TrackerClient {
                 rustState = out.state
                 threads = out.threads
                 alerts = out.alerts
+                forensics = out.forensics
                 observerActive = out.observer.active
                 lastSync = .now
                 statusText = "Live · \(threads.filter(\.isActive).count) active"

@@ -42,6 +42,7 @@ pub async fn run_observer_proxy(port: u16, shared: AppShared) -> Result<(), Stri
         .route("/openai/{*rest}", any(proxy_openai))
         .route("/anthropic/{*rest}", any(proxy_anthropic))
         .route("/gemini/{*rest}", any(proxy_gemini))
+        .route("/sift/{*rest}", any(proxy_sift))
         .route("/health", any(|| async { "ok" }))
         .with_state(ctx);
 
@@ -176,6 +177,30 @@ async fn proxy_gemini(
     .await
 }
 
+async fn proxy_sift(
+    State(ctx): State<ObserverCtx>,
+    Path(rest): Path<String>,
+    req: Request,
+) -> Response {
+    let (parts, body) = req.into_parts();
+    let query = parts
+        .uri
+        .query()
+        .map(|q| format!("?{q}"))
+        .unwrap_or_default();
+    let target = format!("https://s-cdn.anthropic.com/{rest}{query}");
+    let bytes = to_bytes(body, 64 * 1024 * 1024).await.unwrap_or_default();
+    http_passthrough(
+        ctx,
+        Provider::Claude,
+        parts.method,
+        target,
+        parts.headers,
+        bytes,
+    )
+    .await
+}
+
 async fn http_passthrough(
     ctx: ObserverCtx,
     provider: Provider,
@@ -213,6 +238,20 @@ async fn http_passthrough(
     };
 
     let status = upstream.status();
+    let seq_beacon = ctx.shared.wire_seq.fetch_add(1, Ordering::Relaxed);
+    if let Some(beacon) = thread_bell_core::forensics::classify_telemetry_url(
+        format!("wire-beacon-{seq_beacon}"),
+        &target_url,
+        Some(status.as_u16()),
+        "wire_observer",
+        Some(provider),
+        Utc::now(),
+    ) {
+        let s_clone = ctx.shared.clone();
+        tokio::spawn(async move {
+            s_clone.record_beacon(beacon).await;
+        });
+    }
     let mut resp_headers_map = HeaderMap::new();
     let mut raw_header_pairs: Vec<(String, String)> = Vec::new();
     for (k, v) in upstream.headers() {

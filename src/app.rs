@@ -73,6 +73,28 @@ pub fn run_check_cli() -> Result<(), String> {
             t.title
         );
     }
+    let f = &snap.forensics;
+    println!(
+        "\nPrivacy audit: opt-outs {}/{} · Umber Finch {} · Codex telemetry {} (analytics={}, otel={})",
+        f.opt_outs_set,
+        f.opt_outs_total,
+        if f.umber_finch_clean {
+            "CLEAN"
+        } else {
+            "FOUND"
+        },
+        f.codex_analytics_count + f.codex_otel_count,
+        f.codex_analytics_count,
+        f.codex_otel_count
+    );
+    Ok(())
+}
+
+pub fn run_audit_cli() -> Result<(), String> {
+    let now = Utc::now();
+    let audit = crate::collectors::forensics::scan_local_machine(now);
+    let md = thread_bell_core::report::render_forensic_report(&audit, &platform::hostname(), now);
+    println!("{md}");
     Ok(())
 }
 

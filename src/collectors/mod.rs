@@ -3,6 +3,7 @@
 pub mod antigravity;
 pub mod claude;
 pub mod codex;
+pub mod forensics;
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -90,6 +91,7 @@ pub struct Collectors {
     codex: codex::CodexCollector,
     claude: claude::ClaudeCollector,
     antigravity: antigravity::AntigravityCollector,
+    last_forensic_scan: Option<std::time::Instant>,
 }
 
 impl Default for Collectors {
@@ -104,6 +106,7 @@ impl Collectors {
             codex: codex::CodexCollector::default(),
             claude: claude::ClaudeCollector::default(),
             antigravity: antigravity::AntigravityCollector::default(),
+            last_forensic_scan: None,
         }
     }
 
@@ -111,5 +114,14 @@ impl Collectors {
         self.codex.poll(state);
         self.claude.poll(state);
         self.antigravity.poll(state);
+        let due = self
+            .last_forensic_scan
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(60));
+        if due {
+            let now = chrono::Utc::now();
+            let audit = forensics::scan_local_machine(now);
+            state.update_forensic_scan(audit, now);
+            self.last_forensic_scan = Some(std::time::Instant::now());
+        }
     }
 }
