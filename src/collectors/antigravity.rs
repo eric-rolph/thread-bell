@@ -121,10 +121,34 @@ fn apply_agy_event(state: &mut TrackerState, ev: AntigravityEvent, _now: DateTim
                 t.base_phase = Some(ThreadPhase::Thinking);
             }
         }
-        AntigravityEvent::ToolStep { conversation_id, step_index, exit_code, status, timestamp } => {
+        AntigravityEvent::ToolStep {
+            conversation_id,
+            step_index,
+            exit_code,
+            duration_ms,
+            status,
+            timestamp,
+        } => {
             let t = state.ensure_thread(Provider::Antigravity, &conversation_id, timestamp);
             if timestamp > t.last_event_at {
                 t.last_event_at = timestamp;
+            }
+            if status == "DONE"
+                && let Some(err_at) = t.last_error_at
+                && timestamp > err_at
+            {
+                t.last_error = None;
+                t.last_error_at = None;
+            }
+            if let Some(ms) = duration_ms
+                && ms > 0.0
+                && ms < 600_000.0
+            {
+                t.latency_history_ms.push((ms * 10.0).round() / 10.0);
+                if t.latency_history_ms.len() > thread_bell_core::model::MAX_LATENCY_HISTORY {
+                    let overflow = t.latency_history_ms.len() - thread_bell_core::model::MAX_LATENCY_HISTORY;
+                    t.latency_history_ms.drain(0..overflow);
+                }
             }
             if t.is_active && status == "RUNNING" {
                 t.active_tool = Some(format!("step-{step_index}"));

@@ -234,6 +234,7 @@ pub fn parse_wire_payload(payload: WireIngestPayload, seq: u64) -> ResponseRecor
         usage,
         headers,
         rows,
+        anomalies: Vec::new(),
         sanitized_json,
     }
 }

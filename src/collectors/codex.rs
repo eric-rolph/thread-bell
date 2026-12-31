@@ -67,7 +67,7 @@ impl CodexCollector {
                 if !cwd.trim().is_empty() {
                     t.cwd = Some(cwd);
                 }
-                if tokens_used > 0 {
+                if tokens_used > 0 && t.tokens_used.is_none() {
                     t.tokens_used = Some(tokens_used as u64);
                 }
                 if updated_dt > t.last_event_at {
@@ -80,6 +80,25 @@ impl CodexCollector {
             }
         }
         drop(stmt);
+
+        // Link parent <-> child subagent edges if present.
+        if let Ok(mut edge_stmt) = con.prepare(
+            "SELECT parent_thread_id, child_thread_id FROM thread_spawn_edges ORDER BY rowid DESC LIMIT 200",
+        ) {
+            let edges: Vec<(String, String)> = edge_stmt
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map(|rows| rows.flatten().collect())
+                .unwrap_or_default();
+            drop(edge_stmt);
+            for (parent_id, child_id) in edges {
+                let ckey = thread_bell_core::model::ThreadSummary::key(Provider::Codex, &child_id);
+                if let Some(child) = state.threads.get_mut(&ckey)
+                    && child.parent_thread_id.is_none()
+                {
+                    child.parent_thread_id = Some(parent_id);
+                }
+            }
+        }
         drop(con);
 
         for (tid, path) in rollout_paths.into_iter().take(18) {

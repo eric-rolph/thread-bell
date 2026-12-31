@@ -150,6 +150,7 @@ pub fn open_notification_settings() {
     open_url("x-apple.systempreferences:com.apple.Notifications-Settings.extension");
 }
 
+#[allow(dead_code)]
 pub fn alert(_message: &str) {}
 
 fn send(toast: Toast) {

@@ -215,8 +215,28 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 .or_else(|| v.get("effort"))
                 .and_then(Value::as_str);
             let advisor = v.get("advisorModel").and_then(Value::as_str);
+            let server_classifier = v.get("serverClassifierRequest").and_then(Value::as_str);
+            let stop_details = msg.get("stop_details").filter(|x| !x.is_null());
+            let diagnostics = msg.get("diagnostics").filter(|x| !x.is_null());
+            let ctx_mgmt = msg.get("context_management").filter(|x| !x.is_null());
+            let fallback_credit = usage_obj.and_then(|u| u.get("fallback_credit")).filter(|x| !x.is_null());
+            let eph_5m = usage_obj
+                .and_then(|u| u.get("cache_creation"))
+                .and_then(|c| c.get("ephemeral_5m_input_tokens"))
+                .and_then(Value::as_u64);
+            let eph_1h = usage_obj
+                .and_then(|u| u.get("cache_creation"))
+                .and_then(|c| c.get("ephemeral_1h_input_tokens"))
+                .and_then(Value::as_u64);
 
             let mut rows = Vec::new();
+            let mut anomalies = Vec::new();
+            if stop_reason == Some("max_tokens") {
+                anomalies.push("Hit max_tokens stop reason".into());
+            }
+            if fallback_credit.is_some() {
+                anomalies.push("Fallback credit active".into());
+            }
             if let Some(sr) = stop_reason {
                 rows.push(MetadataRow::new("stop_reason", sr, "string", None, "state"));
             }
@@ -234,6 +254,27 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
             }
             if let Some(ad) = advisor {
                 rows.push(MetadataRow::new("advisorModel", ad, "string", None, "model"));
+            }
+            if let Some(sc) = server_classifier {
+                rows.push(MetadataRow::new("serverClassifierRequest", sc, "id", None, "routing"));
+            }
+            if let Some(fc) = fallback_credit {
+                rows.push(MetadataRow::new("usage.fallback_credit", fc.to_string(), "string", None, "routing"));
+            }
+            if let Some(sd) = stop_details {
+                rows.push(MetadataRow::new("stop_details", redact_secrets(&sd.to_string()), "json", None, "state"));
+            }
+            if let Some(dg) = diagnostics {
+                rows.push(MetadataRow::new("diagnostics", redact_secrets(&dg.to_string()), "json", None, "meta"));
+            }
+            if let Some(cm) = ctx_mgmt {
+                rows.push(MetadataRow::new("context_management", redact_secrets(&cm.to_string()), "json", None, "cache"));
+            }
+            if let Some(v5) = eph_5m.filter(|n| *n > 0) {
+                rows.push(MetadataRow::new("cache_creation.ephemeral_5m", v5.to_string(), "number", None, "cache"));
+            }
+            if let Some(v1) = eph_1h.filter(|n| *n > 0) {
+                rows.push(MetadataRow::new("cache_creation.ephemeral_1h", v1.to_string(), "number", None, "cache"));
             }
             if let Some(ms) = tool_stream_ms {
                 rows.push(MetadataRow::new(
@@ -310,6 +351,10 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 "speed": speed,
                 "effort": effort,
                 "advisor_model": advisor,
+                "server_classifier_request": server_classifier,
+                "fallback_credit": fallback_credit,
+                "ephemeral_5m_input_tokens": eph_5m,
+                "ephemeral_1h_input_tokens": eph_1h,
                 "timing": timing,
                 "usage": usage,
             });
@@ -332,6 +377,7 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 usage,
                 headers: BTreeMap::new(),
                 rows,
+                anomalies,
                 sanitized_json,
             })))
         }

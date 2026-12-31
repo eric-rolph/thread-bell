@@ -16,6 +16,10 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        CFBundleShortVersionString: "0.2.0"
+        CFBundleURLTypes:
+          - CFBundleURLSchemes:
+              - threadbell
         BGTaskSchedulerPermittedIdentifiers:
           - io.github.eric-rolph.thread-bell.check
         UIBackgroundModes:

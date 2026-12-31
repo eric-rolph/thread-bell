@@ -48,6 +48,7 @@ enum Core {
         var statusBadge: String
         var matchedBy: String
         var timestamp: String
+        var anomalies: [String]?
         var rows: [MetadataRow]
     }
 
@@ -59,6 +60,8 @@ enum Core {
         var model: String?
         var phase: String
         var phaseDetail: String
+        var verdict: String?
+        var verdictLevel: String?
         var isActive: Bool
         var lastEventAt: String
         var tokensUsed: Int?

@@ -151,6 +151,10 @@ pub fn parse_codex_log_row(
                 } else {
                     "HTTP response".to_string()
                 };
+                let mut anomalies = Vec::new();
+                if status.starts_with("429") || status.starts_with('5') {
+                    anomalies.push(format!("HTTP {status}"));
+                }
                 let sanitized_json = json!({
                     "source": "codex_http_client",
                     "log_id": id,
@@ -180,6 +184,7 @@ pub fn parse_codex_log_row(
                     usage: UsageStats::default(),
                     headers,
                     rows,
+                    anomalies,
                     sanitized_json,
                 })));
             }
@@ -191,6 +196,7 @@ pub fn parse_codex_log_row(
             let non_inc_reason = extract_kv(body, "reason").map(str::to_string);
             let has_meta = extract_kv(body, "turn.has_metadata_header").map(str::to_string);
             let mut rows = Vec::new();
+            let mut anomalies = Vec::new();
             if let Some(t) = &transport {
                 rows.push(MetadataRow::new("transport", t, "string", None, "transport"));
             }
@@ -205,6 +211,7 @@ pub fn parse_codex_log_row(
             }
             if let Some(r) = &non_inc_reason {
                 rows.push(MetadataRow::new("non_incremental_reason", r, "string", None, "cache"));
+                anomalies.push(format!("Non-incremental request ({r})"));
             }
             if let Some(e) = &effort {
                 rows.push(MetadataRow::new("reasoning_effort", e, "string", None, "model"));
@@ -239,7 +246,41 @@ pub fn parse_codex_log_row(
                 usage: UsageStats::default(),
                 headers: BTreeMap::new(),
                 rows,
+                anomalies,
                 sanitized_json,
+            })))
+        }
+        "codex_otel.agent_communication" => {
+            let op = extract_kv(body, "codex.op").or_else(|| extract_kv(body, "otel.name")).unwrap_or("inter_agent");
+            let mut rows = vec![MetadataRow::new("agent_comm.op", op, "string", None, "agent")];
+            if let Some(e) = &effort {
+                rows.push(MetadataRow::new("reasoning_effort", e, "string", None, "model"));
+            }
+            Some(CodexEvent::Response(Box::new(ResponseRecord {
+                id: format!("codex-comm-{id}"),
+                provider: Provider::Codex,
+                thread_id: thread_id.clone(),
+                turn_id: turn_id.clone(),
+                response_id: None,
+                request_id: None,
+                timestamp,
+                request_model: model.clone(),
+                response_model: model,
+                status_badge: "Subagent comm".into(),
+                matched_by: "agent_communication".into(),
+                connection_reused: None,
+                request_start_ms: Some(timestamp.timestamp_millis()),
+                timing: TimingBreakdown::default(),
+                usage: UsageStats::default(),
+                headers: BTreeMap::new(),
+                rows,
+                anomalies: Vec::new(),
+                sanitized_json: json!({
+                    "source": "codex_otel.agent_communication",
+                    "thread_id": thread_id,
+                    "turn_id": turn_id,
+                    "op": op,
+                }),
             })))
         }
         "codex_core::stream_events_utils" => {
@@ -309,6 +350,7 @@ pub fn parse_codex_log_row(
                     usage: UsageStats::default(),
                     headers: BTreeMap::new(),
                     rows,
+                    anomalies: Vec::new(),
                     sanitized_json,
                 })));
             }
@@ -354,6 +396,25 @@ pub fn parse_codex_log_row(
             if let Some(lr) = &limit_reached {
                 rows.push(MetadataRow::new("token_limit_reached", lr, "boolean", None, "usage"));
             }
+            let mut anomalies = Vec::new();
+            if let (Some(t), Some(sl)) = (total, scope_limit)
+                && sl > 0
+            {
+                let pct = (t as f64 / sl as f64) * 100.0;
+                rows.push(MetadataRow::new(
+                    "auto_compact_saturation",
+                    format!("{pct:.1}% ({} left)", sl.saturating_sub(t)),
+                    "percent",
+                    None,
+                    "usage",
+                ));
+                if pct >= 85.0 {
+                    anomalies.push(format!("Context near auto-compact limit ({pct:.1}%)"));
+                }
+            }
+            if limit_reached.as_deref() == Some("true") {
+                anomalies.push("Token limit reached".into());
+            }
             let usage = UsageStats {
                 total_tokens: total,
                 context_limit: ctx_limit,
@@ -387,6 +448,7 @@ pub fn parse_codex_log_row(
                 usage,
                 headers: BTreeMap::new(),
                 rows,
+                anomalies,
                 sanitized_json,
             })))
         }
@@ -508,6 +570,7 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                         usage: usage.clone(),
                         headers: BTreeMap::new(),
                         rows,
+                        anomalies: Vec::new(),
                         sanitized_json: json!({
                             "source": "codex_rollout",
                             "thread_id": tid,
@@ -563,6 +626,7 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                     usage: UsageStats::default(),
                     headers: BTreeMap::new(),
                     rows,
+                    anomalies: Vec::new(),
                     sanitized_json: json!({
                         "source": "codex_rollout_message",
                         "thread_id": fallback_thread_id,
@@ -678,10 +742,10 @@ mod tests {
     fn parses_codex_ws_span_and_token_usage() {
         let ws = r#"session_loop{thread_id=01a2c4e4}:turn{model=gpt-6.3-astra}:model_client.stream_responses_websocket{model=gpt-6.3-astra wire_api=responses transport="responses_websocket" turn.has_metadata_header=true websocket.warmup=false api.path="/responses"}: non-incremental request reason="input_mismatch""#;
         let ev = parse_codex_log_row(9, 1798700000, 0, "TRACE", "codex_core::client", ws, None).unwrap();
-        assert!(matches!(ev, CodexEvent::Response(r) if r.connection_reused == Some(false)));
+        assert!(matches!(ev, CodexEvent::Response(r) if r.connection_reused == Some(false) && r.anomalies.iter().any(|a| a.contains("input_mismatch"))));
 
-        let tok = r#"turn_id=01a2ca80 total_usage_tokens=167644 auto_compact_scope_limit=Some(244800) full_context_window_limit=Some(258400) model_needs_follow_up=true token_limit_reached=false"#;
+        let tok = r#"turn_id=01a2ca80 total_usage_tokens=220000 auto_compact_scope_limit=Some(244800) full_context_window_limit=Some(258400) model_needs_follow_up=true token_limit_reached=false"#;
         let ev2 = parse_codex_log_row(10, 1798700001, 0, "TRACE", "codex_core::session::turn", tok, Some("01a2c4e4")).unwrap();
-        assert!(matches!(ev2, CodexEvent::Response(r) if r.usage.total_tokens == Some(167644) && r.usage.context_limit == Some(258400)));
+        assert!(matches!(ev2, CodexEvent::Response(r) if r.usage.total_tokens == Some(220000) && r.anomalies.iter().any(|a| a.contains("auto-compact"))));
     }
 }

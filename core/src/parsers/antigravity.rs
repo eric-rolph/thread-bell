@@ -21,7 +21,8 @@ pub struct AntigravitySummaryRow {
 
 impl AntigravitySummaryRow {
     pub fn is_active(&self) -> bool {
-        !self.killed && (self.status == "CASCADE_RUN_STATUS_RUNNING" || self.not_fully_idle)
+        // Only treat CASCADE_RUN_STATUS_RUNNING as active; IDLE conversations may retain not_fully_idle=1.
+        !self.killed && self.status == "CASCADE_RUN_STATUS_RUNNING"
     }
 
     pub fn base_phase(&self) -> ThreadPhase {
@@ -52,6 +53,7 @@ pub enum AntigravityEvent {
         conversation_id: String,
         step_index: u64,
         exit_code: Option<i64>,
+        duration_ms: Option<f64>,
         status: String,
         timestamp: DateTime<Utc>,
     },
@@ -61,6 +63,19 @@ pub enum AntigravityEvent {
         detail: String,
         timestamp: DateTime<Utc>,
     },
+}
+
+fn extract_step_duration_ms(content: &str) -> Option<f64> {
+    let created = content
+        .lines()
+        .find_map(|l| l.strip_prefix("Created At:").map(str::trim))
+        .and_then(parse_timestamp)?;
+    let completed = content
+        .lines()
+        .find_map(|l| l.strip_prefix("Completed At:").map(str::trim))
+        .and_then(parse_timestamp)?;
+    let ms = (completed - created).num_milliseconds();
+    (ms >= 0).then_some(ms as f64)
 }
 
 pub fn parse_antigravity_transcript_line(conv_id: &str, line: &str) -> Option<AntigravityEvent> {
@@ -163,15 +178,21 @@ pub fn parse_antigravity_transcript_line(conv_id: &str, line: &str) -> Option<An
             usage,
             headers: BTreeMap::new(),
             rows,
+            anomalies: Vec::new(),
             sanitized_json,
         })));
     }
 
     if typ == "GENERIC" {
+        let duration_ms = v
+            .get("content")
+            .and_then(Value::as_str)
+            .and_then(extract_step_duration_ms);
         return Some(AntigravityEvent::ToolStep {
             conversation_id: conv_id.to_string(),
             step_index,
             exit_code: v.get("exit_code").and_then(Value::as_i64),
+            duration_ms,
             status: status.to_string(),
             timestamp,
         });
@@ -183,6 +204,29 @@ pub fn parse_antigravity_transcript_line(conv_id: &str, line: &str) -> Option<An
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_with_not_fully_idle_is_not_active() {
+        let row = AntigravitySummaryRow {
+            conversation_id: "c1".into(),
+            title: "Test".into(),
+            step_count: 10,
+            status: "CASCADE_RUN_STATUS_IDLE".into(),
+            last_modified_time: Utc::now(),
+            workspace_uris: None,
+            parent_conversation_id: None,
+            not_fully_idle: true,
+            killed: false,
+        };
+        assert!(!row.is_active());
+    }
+
+    #[test]
+    fn extracts_tool_step_duration() {
+        let line = r#"{"step_index":23,"type":"GENERIC","status":"DONE","created_at":"2026-12-31T06:57:57Z","content":"Created At: 2026-12-30T23:57:57-07:00\nCompleted At: 2026-12-30T23:58:02-07:00\nOK"}"#;
+        let ev = parse_antigravity_transcript_line("c1", line).unwrap();
+        assert!(matches!(ev, AntigravityEvent::ToolStep { duration_ms: Some(5000.0), .. }));
+    }
 
     #[test]
     fn parses_space_separated_timestamp_and_planner_step() {

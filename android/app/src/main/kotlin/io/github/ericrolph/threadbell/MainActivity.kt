@@ -19,6 +19,13 @@ import org.json.JSONObject
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent?.data?.let { uri ->
+            if (uri.scheme == "threadbell" && uri.host == "pair") {
+                val h = uri.getQueryParameter("host") ?: TrackerClient.hostUrl(this)
+                val t = uri.getQueryParameter("token") ?: TrackerClient.token(this)
+                TrackerClient.savePairing(this, h, t)
+            }
+        }
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(primary = Color(0xFF0E6F56))
@@ -50,7 +57,12 @@ fun ThreadBellScreen() {
         }
     }
 
-    LaunchedEffect(Unit) { sync() }
+    LaunchedEffect(Unit) {
+        while (true) {
+            sync()
+            kotlinx.coroutines.delay(5000)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -84,7 +96,7 @@ fun ThreadBellScreen() {
                         items(threads) { t ->
                             Card(onClick = { selectedThread = t; tab = 1 }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
-                                    Text("${t.optString("provider").uppercase()} · ${t.optString("phase")}",
+                                    Text("${t.optString("provider").uppercase()} · ${t.optString("verdict", t.optString("phase"))}",
                                         color = if (t.optString("phase") == "stuck") Color(0xFFB42318) else MaterialTheme.colorScheme.primary)
                                     Text(t.optString("model", t.optString("provider")), style = MaterialTheme.typography.titleMedium)
                                     Text(t.optString("title"), maxLines = 1)

@@ -72,6 +72,10 @@ struct LiveThreadsView: View {
                                             .foregroundStyle(t.phase == "stuck" ? .red : (t.isActive ? .blue : .green))
                                     }
                                     Text(t.model ?? t.provider).font(.headline)
+                                    if let verdict = t.verdict, !verdict.isEmpty {
+                                        Text(verdict).font(.caption2.bold())
+                                            .foregroundStyle(t.verdictLevel == "stuck" ? .red : .secondary)
+                                    }
                                     Text(t.title).font(.subheadline).lineLimit(1)
                                     Text("\(t.shortId) · \(t.capturedCount) captured").font(.caption.monospaced()).foregroundStyle(.secondary)
                                 }
@@ -83,7 +87,13 @@ struct LiveThreadsView: View {
             }
             .navigationTitle("Thread Bell")
             .refreshable { await client.refresh() }
-            .task { await client.refresh() }
+            .task {
+                await client.refresh()
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    await client.refresh()
+                }
+            }
         }
     }
 }

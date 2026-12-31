@@ -13,6 +13,7 @@ const STALE_BUSY_SECS: i64 = 15 * 60;
 pub struct ClaudeCollector {
     offsets: FileOffsets,
     known_sessions: HashMap<String, DateTime<Utc>>,
+    last_api_request_at: HashMap<String, DateTime<Utc>>,
 }
 
 impl ClaudeCollector {
@@ -79,7 +80,13 @@ impl ClaudeCollector {
                 .to_string();
             for line in self.offsets.read_new_lines(&path, BOOTSTRAP_TAIL_BYTES) {
                 if let Some(ev) = parse_claude_jsonl_line(&fallback_sid, &line) {
-                    apply_claude_event(state, ev, &active_from_session_file, now);
+                    apply_claude_event(
+                        state,
+                        ev,
+                        &active_from_session_file,
+                        &mut self.last_api_request_at,
+                        now,
+                    );
                 }
             }
         }
@@ -110,6 +117,7 @@ fn apply_claude_event(
     state: &mut TrackerState,
     ev: ClaudeEvent,
     session_busy: &HashMap<String, bool>,
+    last_req_at: &mut HashMap<String, DateTime<Utc>>,
     now: DateTime<Utc>,
 ) {
     match ev {
@@ -125,6 +133,7 @@ fn apply_claude_event(
             }
         }
         ClaudeEvent::ApiRequest { session_id, request_id, model, timestamp, .. } => {
+            last_req_at.insert(session_id.clone(), timestamp);
             let t = state.ensure_thread(Provider::Claude, &session_id, timestamp);
             if let Some(m) = model {
                 t.model = Some(m);
@@ -154,7 +163,26 @@ fn apply_claude_event(
             }
         }
         ClaudeEvent::AssistantResponse(rec) => {
-            let rec = *rec;
+            let mut rec = *rec;
+            // Pair with the preceding api-request timestamp to compute end-to-end latency.
+            if rec.timing.total_ms.is_none()
+                && let Some(req_ts) = last_req_at.remove(&rec.thread_id)
+            {
+                let ms = (rec.timestamp - req_ts).num_milliseconds();
+                if (0..=600_000).contains(&ms) {
+                    rec.timing.total_ms = Some(ms as f64);
+                    rec.rows.insert(
+                        0,
+                        thread_bell_core::model::MetadataRow::new(
+                            "timing.total_ms",
+                            format!("{ms} ms"),
+                            "duration",
+                            None,
+                            "timing",
+                        ),
+                    );
+                }
+            }
             let badge = rec.status_badge.clone();
             let ts = rec.timestamp;
             let sid = state.push_response(rec);
