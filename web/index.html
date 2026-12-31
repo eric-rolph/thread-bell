@@ -249,12 +249,57 @@
   .audit-filter-code { font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: #fb923c; background: rgba(255,255,255,0.08); padding: 4px 10px; border-radius: 7px; }
   .audit-filter-bar .btn { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); color: #f0f6f4; }
   .audit-filter-bar .btn:hover { background: rgba(255,255,255,0.2); }
+
+  /* Global Pulse (NerfCheck) tab & Inspector correlation */
+  .verdict-global { margin-top: 8px; padding: 7px 10px; border-radius: 8px; font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px solid var(--border); background: rgba(255,255,255,0.45); cursor: pointer; }
+  [data-theme="dark"] .verdict-global { background: rgba(0,0,0,0.24); }
+  .verdict-global.upstream { border-color: var(--danger-border); background: var(--danger-bg); color: var(--danger-fg); font-weight: 600; }
+  .verdict-global.calm { border-color: var(--accent-border); background: var(--accent-bg); color: var(--accent); }
+
+  .pulse-hero { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px 22px; margin-bottom: 14px; }
+  .pulse-eyebrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pulse-headline { font-size: 26px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.18; margin: 0 0 6px; }
+  .pulse-headline em { font-style: normal; color: #d97706; }
+  .pulse-headline em.spike { color: var(--danger-fg); }
+  .pulse-headline em.calm { color: var(--accent); }
+  .pulse-sub { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+  .pulse-sub a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .pulse-sub a:hover { text-decoration: underline; }
+
+  .pulse-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 9px; margin-bottom: 14px; }
+  .p-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 12px; text-align: left; cursor: pointer; transition: border-color 0.12s, background 0.12s; color: var(--text); }
+  .p-card:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+  .p-card.selected { border: 1.5px solid #e5b84b; background: var(--surface-soft); }
+  .p-card.spike.selected { border-color: #dc2626; }
+  .p-card.calm.selected { border-color: var(--accent-border); }
+  .p-card-top { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .p-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #22c55e; }
+  .p-dot.elevated { background: #eab308; }
+  .p-dot.spike { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,0.22); }
+  .p-nums { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
+  .p-num-big { font-size: 19px; font-weight: 800; line-height: 1; }
+  .p-num-sub { font-size: 11px; color: var(--subtle); font-family: var(--mono); }
+
+  .pulse-chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+  .pulse-chart-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  .pulse-chart-title { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+  .pulse-chart-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .pulse-chart-sub { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+  .pulse-legend { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+  .pulse-legend-items { display: flex; gap: 14px; flex-wrap: wrap; }
+  .pulse-legend-items i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  .probe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 9px; }
+  .probe-card { background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 11px 13px; }
+  .probe-card.bad { border-color: var(--danger-border); background: var(--danger-bg); }
+  .probe-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 700; font-size: 13px; }
+  .probe-meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="eyebrow-row">
-    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.0.0</div>
+    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.1.0</div>
     <div class="eyebrow-right">
       <span id="snoozeBadge" class="pill pill-warn" style="display:none">Snoozed</span>
       <span class="conn-dot" id="connDot" title="Live SSE connection"></span>
@@ -341,6 +386,7 @@
         <button id="viewInspector" class="active">Inspector</button>
         <button id="viewStream">Live stream</button>
         <button id="viewAudit">Privacy Audit <span id="auditTabBadge" class="pill pill-warn" style="display:none;margin-left:3px;font-size:10px;padding:0 5px">0</span></button>
+        <button id="viewPulse">Global Pulse <span id="pulseTabBadge" class="pill pill-warn" style="display:none;margin-left:3px;font-size:10px;padding:0 5px">0</span></button>
       </div>
     </div>
   </div>
@@ -363,6 +409,10 @@
         <div class="verdict-mark" id="verdictWarnMark" title="Warn threshold"></div>
       </div>
       <div style="font-size:12px;color:var(--muted)" id="verdictSub"></div>
+      <div class="verdict-global" id="verdictGlobal" style="display:none">
+        <span id="verdictGlobalText"></span>
+        <span style="font-size:11px;font-weight:700">Open Global Pulse →</span>
+      </div>
       <div class="diag-banner" id="diagBanner" style="display:none">
         <span id="diagText"></span>
         <button class="btn btn-sm" id="btnDiagJump" style="display:none">Jump to blocker</button>
@@ -501,6 +551,66 @@
       </div>
     </div>
   </div>
+
+  <div id="pulsePane" style="display:none">
+    <div class="pulse-hero">
+      <div class="pulse-eyebrow">
+        <span class="audit-pill clean" id="pulseHeroPill"><span class="audit-pill-dot"></span><span id="pulseHeroBadge">GLOBAL PULSE · NERFCHECK</span></span>
+        <span style="font-size:11px;font-weight:700;letter-spacing:0.06em;color:var(--subtle);text-transform:uppercase">READ-ONLY GET · ZERO USER DATA SENT</span>
+      </div>
+      <h2 class="pulse-headline" id="pulseHeadline">Checking live global model status…</h2>
+      <div class="pulse-sub">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div class="seg">
+            <button id="pulseKindModels" class="active">Models <span id="pulseModelsCount">0</span></button>
+            <button id="pulseKindTools">Tools <span id="pulseToolsCount">0</span></button>
+          </div>
+          <button class="btn btn-primary btn-sm" id="btnPulseRefresh">Refresh now</button>
+          <button class="btn btn-sm" id="btnPulseToggle">Pause</button>
+        </div>
+        <span id="pulseMetaRight">Data by <a href="https://www.nerfcheck.com" target="_blank" rel="noopener">NerfCheck</a></span>
+      </div>
+    </div>
+
+    <div class="pulse-strip" id="pulseStrip"><div class="empty" style="grid-column:1/-1">Waiting for NerfCheck global telemetry…</div></div>
+
+    <div class="pulse-chart-card" id="pulseChartCard" style="display:none">
+      <div class="pulse-chart-hdr">
+        <div class="pulse-chart-title">
+          <span id="pcTitle">—</span>
+          <span class="pill pill-ok" id="pcBadge">NORMAL</span>
+          <span class="pill pill-prov" id="pcLocalChip" style="display:none"></span>
+        </div>
+        <div class="pulse-chart-meta">
+          <span id="pcReports" style="font-family:var(--mono)"></span>
+          <div class="seg">
+            <button id="pcModeRatio" class="active">vs. Calm (×)</button>
+            <button id="pcModeVolume">Volume</button>
+          </div>
+          <a class="btn btn-sm" id="pcShareLink" href="https://www.nerfcheck.com" target="_blank" rel="noopener" style="text-decoration:none">NerfCheck ↗</a>
+        </div>
+      </div>
+      <div class="pulse-chart-sub">
+        <span id="pcReason">—</span>
+        <span id="pcStatsRight" style="font-family:var(--mono)"></span>
+      </div>
+      <div id="pcSvgWrap" style="width:100%;min-height:230px"></div>
+      <div class="pulse-legend">
+        <div class="pulse-legend-items">
+          <span><i style="background:#22c55e"></i>Calm Band (0–1.3×)</span>
+          <span><i style="background:#eab308"></i>Drift / Recovering (1.3–2.2×)</span>
+          <span><i style="background:#ef4444"></i>Nerf Spike (&gt;2.2×)</span>
+        </div>
+        <span id="pcTopIssue" style="font-weight:600"></span>
+      </div>
+    </div>
+
+    <div class="section-hdr" style="margin-top:6px">
+      <h2>API Edge Probes</h2>
+      <span style="font-size:12px;color:var(--muted)" id="probesSummary">Unauthenticated gateway reachability &amp; RTT across providers</span>
+    </div>
+    <div class="probe-grid" id="probeGrid"><div class="empty" style="grid-column:1/-1">Waiting for edge probes…</div></div>
+  </div>
 </div>
 
 <!-- Alerts Modal -->
@@ -533,6 +643,8 @@
       <div class="field-row"><div><div class="field-label">Alert on rate limits &amp; errors</div><div class="field-hint">HTTP 429, overloaded, stream disconnects</div></div><input type="checkbox" id="s_rl"></div>
       <div class="field-row"><div><div class="field-label">Alert on long turn completion</div><div class="field-hint">Watched threads always alert on completion</div></div><input type="checkbox" id="s_done"></div>
       <div class="field-row"><div><div class="field-label">Alert on cloaked tracking beacons</div><div class="field-hint">Fire alert if a first-party cloaked tracker (e.g. s-cdn.anthropic.com) hits the wire</div></div><input type="checkbox" id="s_tracker"></div>
+      <div class="field-row"><div><div class="field-label">Enable Global Pulse (NerfCheck)</div><div class="field-hint">Anonymous read-only GET to nerfcheck.com every 3m (zero user data sent)</div></div><input type="checkbox" id="s_pulse"></div>
+      <div class="field-row"><div><div class="field-label">Alert on global model degradation</div><div class="field-hint">Notify once/day if an active local model hits a global nerf spike</div></div><input type="checkbox" id="s_pulse_alert"></div>
       <div class="field-row"><div><div class="field-label">Thinking warn / stuck (sec)</div></div><div style="display:flex;gap:6px"><input type="number" id="s_tw" style="width:74px" min="15"><input type="number" id="s_ts" style="width:74px" min="30"></div></div>
       <div class="field-row"><div><div class="field-label">Tool warn / stuck (sec)</div></div><div style="display:flex;gap:6px"><input type="number" id="s_ow" style="width:74px" min="15"><input type="number" id="s_os" style="width:74px" min="30"></div></div>
       <div class="field-row"><div><div class="field-label">Min completion alert (sec)</div></div><input type="number" id="s_mc" style="width:88px" min="10"></div>
@@ -565,6 +677,7 @@
     <div class="field-row"><span>Start / stop Wire Observer</span><span class="kbd">o</span></div>
     <div class="field-row"><span>Expand / collapse all response cards</span><span class="kbd">e</span></div>
     <div class="field-row"><span>Open Privacy Audit tab</span><span class="kbd">p</span></div>
+    <div class="field-row"><span>Open Global Pulse tab</span><span class="kbd">g</span></div>
     <div class="field-row"><span>Toggle light / dark theme</span><span class="kbd">d</span></div>
     <div class="field-row"><span>Close modals / clear search</span><span class="kbd">Esc</span></div>
   </div>
@@ -710,6 +823,9 @@
   let filterProv = "all";
   let searchQuery = "";
   let viewMode = "inspector";
+  let pulseKind = "models";
+  let pulseChartMode = "ratio";
+  let selectedPulseId = null;
   let selectedKey = null;
   let openRecordIds = new Set();
   let allExpanded = false;
@@ -932,18 +1048,26 @@
     $("auditTabBadge").textContent = String(badgeTotal);
     $("auditTabBadge").className = "pill " + ((fAudit.active_trackers_count || 0) > 0 ? "pill-stuck" : "pill-warn");
 
+    // Global Pulse tab badge
+    const gPulse = snapshot.pulse || {};
+    const gpElev = gPulse.elevated_count || 0;
+    $("pulseTabBadge").style.display = (gPulse.enabled !== false && gpElev > 0) ? "inline-flex" : "none";
+    $("pulseTabBadge").textContent = String(gpElev);
+    $("pulseTabBadge").className = "pill " + ((gPulse.spike_count || 0) > 0 ? "pill-stuck" : "pill-warn");
+
     // Urgent alert banner
     const unack = (snapshot.alerts || []).filter(a => !a.acknowledged);
-    const urgent = unack.find(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon");
+    const urgent = unack.find(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon" || a.kind === "global_degradation");
     $("alertCountBadge").style.display = unack.length ? "inline-flex" : "none";
     $("alertCountBadge").textContent = String(unack.length);
     if (urgent) {
       $("alertBanner").className = "alert-banner show";
-      $("alertBannerTitle").textContent = `${provName(urgent.provider)}: ${urgent.kind.replace("_"," ").toUpperCase()} — ${urgent.title}`;
+      $("alertBannerTitle").textContent = `${provName(urgent.provider)}: ${urgent.kind.replace(/_/g," ").toUpperCase()} — ${urgent.title}`;
       $("alertBannerDetail").textContent = urgent.detail;
-      $("btnBannerJump").textContent = urgent.kind === "tracking_beacon" ? "Open Privacy Audit" : "Inspect thread";
+      $("btnBannerJump").textContent = urgent.kind === "tracking_beacon" ? "Open Privacy Audit" : urgent.kind === "global_degradation" ? "Open Global Pulse" : "Inspect thread";
       $("btnBannerJump").onclick = () => {
         if (urgent.kind === "tracking_beacon") { viewMode = "audit"; updateViewMode(); render(); return; }
+        if (urgent.kind === "global_degradation") { selectedPulseId = urgent.thread_id.replace(/^pulse:/, ""); viewMode = "pulse"; updateViewMode(); render(); return; }
         filterProv = "all"; viewMode = "inspector"; updateViewMode(); selectedKey = `${urgent.provider}:${urgent.thread_id}`; render();
       };
       $("btnBannerAck").onclick = async () => { await fetch(`/api/v1/alerts/${encodeURIComponent(urgent.id)}/ack`, { method: "POST", headers: apiHeaders }); };
@@ -953,6 +1077,7 @@
 
     if (viewMode === "stream") { renderStream(filtered); return; }
     if (viewMode === "audit") { renderAudit(); return; }
+    if (viewMode === "pulse") { renderPulse(); return; }
 
     // Thread grid
     if (!filtered.length) {
@@ -993,6 +1118,21 @@
     $("verdictFill").style.width = `${(selThread.is_active ? Math.min(100, (liveSilence / Math.max(stuckS, 1)) * 100) : 0).toFixed(1)}%`;
     $("verdictWarnMark").style.left = `${Math.min(100, (warnS / Math.max(stuckS, 1)) * 100).toFixed(1)}%`;
     $("verdictSub").textContent = selThread.phase_detail || (selThread.is_active ? "Receiving live backend events" : "Turn complete — monitoring for next request");
+    if (selThread.global_context) {
+      const gc = selThread.global_context;
+      $("verdictGlobal").style.display = "flex";
+      $("verdictGlobal").className = `verdict-global ${gc.likely_upstream ? "upstream" : "calm"}`;
+      $("verdictGlobalText").textContent = `${gc.likely_upstream ? "⚠ Upstream:" : "● Global:"} ${gc.summary}`;
+      $("verdictGlobal").onclick = () => {
+        pulseKind = (snapshot?.pulse?.models || []).some(m => m.id === gc.entry_id) ? "models" : "tools";
+        selectedPulseId = gc.entry_id;
+        viewMode = "pulse";
+        updateViewMode();
+        render();
+      };
+    } else {
+      $("verdictGlobal").style.display = "none";
+    }
     $("btnWatch").textContent = selThread.watched ? "★ Watching" : "☆ Watch";
     $("btnWatch").classList.toggle("active-toggle", !!selThread.watched);
     $("btnMute").textContent = selThread.muted ? "🔇 Muted" : "Mute";
@@ -1202,13 +1342,218 @@
     $("primaryBlockRule").textContent = rules[0] || "||s-cdn.anthropic.com^";
   }
 
+  function pulseStatusClass(status) {
+    const s = String(status || "").toUpperCase();
+    if (s === "NERF_SPIKE" || s === "OUTAGE") return "spike";
+    if (s === "ELEVATED" || s === "DEGRADED" || s === "RECOVERING") return "elevated";
+    return "calm";
+  }
+
+  function renderMiniPulseSvg(hourly, stCls) {
+    if (!hourly || hourly.length < 2) return `<svg width="100%" height="26" viewBox="0 0 120 26"></svg>`;
+    const vals = hourly.map(b => b.ratio || 0);
+    const maxV = Math.max(1.8, ...vals);
+    const pts = vals.map((v, i) => {
+      const x = (i / (vals.length - 1)) * 120;
+      const y = 24 - Math.min(22, (v / maxV) * 21);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    const stroke = stCls === "spike" ? "#ef4444" : stCls === "elevated" ? "#eab308" : "#22c55e";
+    return `<svg width="100%" height="26" viewBox="0 0 120 26" preserveAspectRatio="none"><polyline fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linejoin="round" points="${pts}"/></svg>`;
+  }
+
+  function renderPulseChart(entry) {
+    const wrap = $("pcSvgWrap");
+    const hourly = entry.hourly || [];
+    if (hourly.length < 2) {
+      wrap.innerHTML = `<div class="empty" style="padding:28px">No 24h bucket history available for ${esc(entry.name)}.</div>`;
+      return;
+    }
+    const W = 800, H = 225, padL = 48, padR = 16, padT = 18, padB = 28;
+    const pw = W - padL - padR, ph = H - padT - padB;
+    const isRatio = pulseChartMode === "ratio";
+    // NerfCheck's calmBandCeiling/spikeBandCeiling are raw report counts; in normalized
+    // `vs. Calm (×)` ratio mode, the canonical thresholds are always 1.3× and 2.2×.
+    const calmY = 1.3;
+    const spikeY = 2.2;
+    const vals = hourly.map(b => isRatio ? (b.ratio || 0) : (b.count || 0));
+    const maxRaw = Math.max(...vals, isRatio ? 2.5 : 4);
+    const yMax = isRatio ? Math.max(3.0, Math.ceil(maxRaw * 1.15 * 2) / 2) : Math.max(4, Math.ceil(maxRaw * 1.2));
+    const xOf = (i) => padL + (i / (hourly.length - 1)) * pw;
+    const yOf = (v) => padT + ph - (Math.min(Math.max(v, 0), yMax) / yMax) * ph;
+
+    // Smooth SVG cubic bezier polyline
+    const pts = vals.map((v, i) => [xOf(i), yOf(v)]);
+    let dLine = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+      const cx = ((x0 + x1) / 2).toFixed(1);
+      dLine += ` C ${cx} ${y0.toFixed(1)}, ${cx} ${y1.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+    }
+    const dArea = `${dLine} L ${pts[pts.length - 1][0].toFixed(1)} ${(padT + ph).toFixed(1)} L ${pts[0][0].toFixed(1)} ${(padT + ph).toFixed(1)} Z`;
+
+    const stopCalmPct = Math.min(100, Math.max(0, (calmY / yMax) * 100)).toFixed(1);
+    const stopSpikePct = Math.min(100, Math.max(0, (spikeY / yMax) * 100)).toFixed(1);
+    const yBase = (padT + ph).toFixed(1);
+    const yTop = padT.toFixed(1);
+
+    const rawTicks = isRatio ? [calmY, spikeY, 0, 1.0, yMax] : [0, Math.round(yMax / 2), yMax];
+    const placedYs = [];
+    const gridVals = [];
+    for (const v of rawTicks) {
+      const y = yOf(v);
+      if (placedYs.every(py => Math.abs(py - y) >= 16)) {
+        placedYs.push(y);
+        gridVals.push(v);
+      }
+    }
+    gridVals.sort((a, b) => a - b);
+    const gridLines = gridVals.map(v => {
+      const y = yOf(v).toFixed(1);
+      const isCalm = isRatio && Math.abs(v - calmY) < 0.01;
+      const lbl = isRatio ? `${v.toFixed(1)}×` : String(Math.round(v));
+      return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${isCalm ? "#22c55e" : "currentColor"}" stroke-opacity="${isCalm ? "0.7" : "0.1"}" ${isCalm ? `stroke-dasharray="5,4" stroke-width="1.3"` : `stroke-width="1"`}/>`
+        + `<text x="${padL - 8}" y="${Number(y) + 4}" text-anchor="end" font-size="10.5" fill="currentColor" opacity="${isCalm ? "0.9" : "0.55"}" font-family="ui-monospace,monospace">${lbl}</text>`;
+    }).join("");
+
+    const calmBandLabel = isRatio ? `<text x="${padL + 6}" y="${(yOf(calmY) - 6).toFixed(1)}" font-size="10" font-weight="700" fill="#22c55e" opacity="0.9">1.3× calm band</text>` : "";
+    const xTicks = [
+      [0, "24h ago"],
+      [Math.floor((hourly.length - 1) * 0.25), "18h"],
+      [Math.floor((hourly.length - 1) * 0.5), "12h"],
+      [Math.floor((hourly.length - 1) * 0.75), "6h"],
+      [hourly.length - 1, "Now"],
+    ].map(([idx, lbl]) => `<text x="${xOf(idx).toFixed(1)}" y="${H - 6}" text-anchor="${idx === 0 ? "start" : idx === hourly.length - 1 ? "end" : "middle"}" font-size="10.5" fill="currentColor" opacity="0.55" font-family="ui-monospace,monospace">${lbl}</text>`).join("");
+
+    const lastPt = pts[pts.length - 1];
+    const lastColor = isRatio ? (vals[vals.length - 1] >= spikeY ? "#ef4444" : vals[vals.length - 1] >= calmY ? "#eab308" : "#22c55e") : "#22c55e";
+
+    const gradStroke = isRatio
+      ? `<linearGradient id="pcStrokeG" x1="0" y1="${yBase}" x2="0" y2="${yTop}" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#4ade80"/><stop offset="${stopCalmPct}%" stop-color="#4ade80"/><stop offset="${stopSpikePct}%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#ef4444"/></linearGradient>`
+      : `<linearGradient id="pcStrokeG" x1="0" y1="${yBase}" x2="0" y2="${yTop}" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0e6f56"/><stop offset="100%" stop-color="#22b086"/></linearGradient>`;
+    const gradFill = isRatio
+      ? `<linearGradient id="pcFillG" x1="0" y1="${yBase}" x2="0" y2="${yTop}" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#22c55e" stop-opacity="0.06"/><stop offset="${stopCalmPct}%" stop-color="#22c55e" stop-opacity="0.22"/><stop offset="${stopSpikePct}%" stop-color="#eab308" stop-opacity="0.34"/><stop offset="100%" stop-color="#ef4444" stop-opacity="0.46"/></linearGradient>`
+      : `<linearGradient id="pcFillG" x1="0" y1="${yBase}" x2="0" y2="${yTop}" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#0e6f56" stop-opacity="0.05"/><stop offset="100%" stop-color="#22b086" stop-opacity="0.32"/></linearGradient>`;
+
+    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;color:var(--text)">
+      <defs>${gradStroke}${gradFill}</defs>
+      ${gridLines}${calmBandLabel}
+      <path d="${dArea}" fill="url(#pcFillG)"/>
+      <path d="${dLine}" fill="none" stroke="url(#pcStrokeG)" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="4" fill="${lastColor}" stroke="var(--surface)" stroke-width="1.5"/>
+      ${xTicks}
+    </svg>`;
+  }
+
+  function renderPulse() {
+    const p = snapshot?.pulse || {};
+    const models = p.models || [], tools = p.tools || [], probes = p.probes || [];
+    $("pulseModelsCount").textContent = String(models.length);
+    $("pulseToolsCount").textContent = String(tools.length);
+    $("btnPulseToggle").textContent = p.enabled === false ? "Enable" : "Pause";
+    const fetchedTxt = p.fetched_at ? ` · Updated ${fmtTime(p.fetched_at)}` : "";
+    $("pulseMetaRight").innerHTML = `Data by <a href="https://www.nerfcheck.com" target="_blank" rel="noopener">NerfCheck</a>${esc(fetchedTxt)}`;
+
+    const spikes = models.concat(tools).filter(e => pulseStatusClass(e.status) === "spike");
+    const elevated = models.concat(tools).filter(e => pulseStatusClass(e.status) !== "calm");
+    $("pulseHeroPill").className = "audit-pill" + (p.enabled === false || elevated.length === 0 ? " clean" : "");
+    if (p.enabled === false) {
+      $("pulseHeroBadge").textContent = "GLOBAL PULSE · PAUSED";
+      $("pulseHeadline").innerHTML = `Global Pulse is <em class="calm">paused.</em>`;
+    } else if (p.last_error) {
+      $("pulseHeroBadge").textContent = "GLOBAL PULSE · OFFLINE";
+      $("pulseHeadline").innerHTML = `Unable to reach NerfCheck right now. <em>${esc(p.last_error)}</em>`;
+    } else if (spikes.length) {
+      $("pulseHeroBadge").textContent = `GLOBAL PULSE · ${spikes.length} SPIKE${spikes.length === 1 ? "" : "S"}`;
+      const names = spikes.slice(0, 3).map(x => esc(x.name)).join(" &amp; ");
+      $("pulseHeadline").innerHTML = `${names} ${spikes.length === 1 ? "is" : "are"} seeing <em class="spike">nerf spikes.</em>`;
+    } else if (elevated.length) {
+      $("pulseHeroBadge").textContent = `GLOBAL PULSE · ${elevated.length} ELEVATED`;
+      const names = elevated.slice(0, 3).map(x => esc(x.name)).join(" &amp; ");
+      $("pulseHeadline").innerHTML = `${names} ${elevated.length === 1 ? "is" : "are"} seeing <em>elevated reports.</em>`;
+    } else {
+      $("pulseHeroBadge").textContent = "GLOBAL PULSE · ALL CALM";
+      $("pulseHeadline").innerHTML = `All monitored models &amp; tools are <em class="calm">calm.</em>`;
+    }
+
+    $("pulseKindModels").className = pulseKind === "models" ? "active" : "";
+    $("pulseKindTools").className = pulseKind === "tools" ? "active" : "";
+    const list = pulseKind === "models" ? models : tools;
+    if (!list.length) {
+      $("pulseStrip").innerHTML = `<div class="empty" style="grid-column:1/-1">${p.enabled === false ? "Global Pulse is paused — click Enable to resume." : "Waiting for NerfCheck telemetry…"}</div>`;
+      $("pulseChartCard").style.display = "none";
+    } else {
+      const sel = list.find(x => x.id === selectedPulseId) || list[0];
+      selectedPulseId = sel.id;
+      $("pulseStrip").innerHTML = list.map(e => {
+        const cls = pulseStatusClass(e.status);
+        return `<button class="p-card ${cls} ${e.id === sel.id ? "selected" : ""}" data-pid="${esc(e.id)}">
+          <div class="p-card-top"><span class="p-dot ${cls}"></span><span>${esc(e.name)}</span></div>
+          <div class="p-nums"><span class="p-num-big">${e.reports_1h}<span style="font-size:11px;font-weight:500;color:var(--subtle)"> /1h</span></span><span class="p-num-sub">${e.reports_24h} · 24h</span></div>
+          ${renderMiniPulseSvg(e.hourly, cls)}
+        </button>`;
+      }).join("");
+      document.querySelectorAll(".p-card").forEach(el => {
+        el.onclick = () => { selectedPulseId = el.dataset.pid; renderPulse(); };
+      });
+
+      const sCls = pulseStatusClass(sel.status);
+      $("pulseChartCard").style.display = "block";
+      $("pcTitle").textContent = sel.name;
+      $("pcBadge").textContent = sel.status.replace(/_/g, " ");
+      $("pcBadge").className = "pill " + (sCls === "spike" ? "pill-stuck" : sCls === "elevated" ? "pill-warn" : "pill-ok");
+      $("pcReports").textContent = `${sel.reports_24h} reports · 24h · ${Number(sel.calm_multiplier || 0).toFixed(1)}× calm`;
+      $("pcReason").textContent = sel.status_reason || (sCls === "calm" ? "Within normal 24h baseline." : "Elevated community reports detected.");
+      const drift = sel.drift_24h_pct != null ? `${sel.drift_24h_pct >= 0 ? "+" : ""}${sel.drift_24h_pct}% 24h` : "";
+      $("pcStatsRight").textContent = `${Number(sel.calm_multiplier || 0).toFixed(1)}× vs calm${drift ? ` · ${drift}` : ""} · ${sel.hours_above_calm || 0}h above band`;
+      $("pcShareLink").href = sel.url || "https://www.nerfcheck.com";
+      $("pcModeRatio").className = pulseChartMode === "ratio" ? "active" : "";
+      $("pcModeVolume").className = pulseChartMode === "volume" ? "active" : "";
+      $("pcTopIssue").textContent = sel.top_symptom ? `Top issue: ${sel.top_symptom}${sel.top_symptom_pct ? ` (${sel.top_symptom_pct}%)` : ""}` : "";
+
+      // Local vs Global badge
+      const localMatches = (snapshot?.threads || []).filter(t => t.global_context && t.global_context.entry_id === sel.id);
+      if (localMatches.length) {
+        const localCalls = localMatches.reduce((a, t) => a + (t.captured_count || 0), 0);
+        const localStuck = localMatches.filter(t => t.phase === "stuck" || t.phase === "error").length;
+        $("pcLocalChip").style.display = "inline-flex";
+        $("pcLocalChip").textContent = `Local: ${localMatches.length} chats · ${localCalls} calls${localStuck ? ` · ${localStuck} stuck` : ""}`;
+      } else {
+        $("pcLocalChip").style.display = "none";
+      }
+      renderPulseChart(sel);
+    }
+
+    if (!probes.length) {
+      $("probeGrid").innerHTML = `<div class="empty" style="grid-column:1/-1">No API edge probe data yet.</div>`;
+    } else {
+      const okCnt = probes.filter(pr => pr.state === "HEALTHY").length;
+      $("probesSummary").textContent = `${okCnt}/${probes.length} healthy · unauthenticated API edge reachability & RTT`;
+      $("probeGrid").innerHTML = probes.map(pr => {
+        const bad = pr.state !== "HEALTHY";
+        const rtt = pr.latest_latency_ms != null ? `${Math.round(pr.latest_latency_ms)}ms` : "—";
+        const p95 = pr.p95_latency_24h_ms != null ? `${Math.round(pr.p95_latency_24h_ms)}ms` : "—";
+        const med = pr.median_24h_ms != null ? `${Math.round(pr.median_24h_ms)}ms` : "—";
+        const up = pr.uptime_24h_pct != null ? `${pr.uptime_24h_pct.toFixed(1)}%` : "—";
+        const mult = pr.latency_multiplier != null ? `${pr.latency_multiplier.toFixed(2)}×` : "";
+        return `<div class="probe-card ${bad ? "bad" : ""}">
+          <div class="probe-top"><span>${esc(pr.label)}</span><span class="pill ${bad ? "pill-stuck" : "pill-ok"}">${esc(pr.state.replace(/_/g, " "))}</span></div>
+          <div class="probe-meta">RTT ${rtt} · med ${med} · p95 ${p95}${mult ? ` · ${mult}` : ""}</div>
+          <div style="font-size:11.5px;color:var(--subtle);margin-top:3px">Uptime ${up} · ${esc(pr.component_summary || "")}</div>
+        </div>`;
+      }).join("");
+    }
+  }
+
   function updateViewMode() {
     $("viewInspector").className = viewMode === "inspector" ? "active" : "";
     $("viewStream").className = viewMode === "stream" ? "active" : "";
     $("viewAudit").className = viewMode === "audit" ? "active" : "";
+    $("viewPulse").className = viewMode === "pulse" ? "active" : "";
     $("inspectorPane").style.display = viewMode === "inspector" ? "block" : "none";
     $("streamPane").style.display = viewMode === "stream" ? "block" : "none";
     $("auditPane").style.display = viewMode === "audit" ? "block" : "none";
+    $("pulsePane").style.display = viewMode === "pulse" ? "block" : "none";
   }
 
   document.querySelectorAll("#filterBar .chip").forEach(b => { b.onclick = () => { filterProv = b.dataset.prov; render(); }; });
@@ -1216,6 +1561,20 @@
   $("viewInspector").onclick = () => { viewMode = "inspector"; updateViewMode(); render(); };
   $("viewStream").onclick = () => { viewMode = "stream"; updateViewMode(); render(); };
   $("viewAudit").onclick = () => { viewMode = "audit"; updateViewMode(); render(); };
+  $("viewPulse").onclick = () => { viewMode = "pulse"; updateViewMode(); render(); };
+  $("pulseKindModels").onclick = () => { pulseKind = "models"; selectedPulseId = null; renderPulse(); };
+  $("pulseKindTools").onclick = () => { pulseKind = "tools"; selectedPulseId = null; renderPulse(); };
+  $("pcModeRatio").onclick = () => { pulseChartMode = "ratio"; renderPulse(); };
+  $("pcModeVolume").onclick = () => { pulseChartMode = "volume"; renderPulse(); };
+  $("btnPulseRefresh").onclick = async () => {
+    $("btnPulseRefresh").textContent = "Refreshing…";
+    await fetch("/api/v1/pulse/refresh", { method: "POST", headers: apiHeaders });
+    setTimeout(() => { $("btnPulseRefresh").textContent = "Refresh now"; }, 600);
+  };
+  $("btnPulseToggle").onclick = async () => {
+    const next = snapshot?.pulse?.enabled === false;
+    await fetch("/api/v1/pulse/toggle", { method: "POST", headers: apiHeaders, body: JSON.stringify({ enabled: next }) });
+  };
   $("btnAuditRescan").onclick = async () => {
     $("btnAuditRescan").textContent = "Scanning…";
     await fetch("/api/v1/forensics/rescan", { method: "POST", headers: apiHeaders });
@@ -1292,7 +1651,7 @@
   $("btnSettings").onclick = () => {
     const s = snapshot?.settings || {};
     $("s_codex").checked = !!s.codex; $("s_claude").checked = !!s.claude; $("s_agy").checked = !!s.antigravity;
-    $("s_sound").checked = !!s.sound; $("s_stuck").checked = !!s.alert_on_stuck; $("s_rl").checked = !!s.alert_on_rate_limit; $("s_done").checked = !!s.alert_on_complete; $("s_tracker").checked = s.alert_on_tracker !== false;
+    $("s_sound").checked = !!s.sound; $("s_stuck").checked = !!s.alert_on_stuck; $("s_rl").checked = !!s.alert_on_rate_limit; $("s_done").checked = !!s.alert_on_complete; $("s_tracker").checked = s.alert_on_tracker !== false; $("s_pulse").checked = s.enable_global_pulse !== false; $("s_pulse_alert").checked = s.alert_on_global_degradation !== false;
     $("s_tw").value = s.thinking_warn_secs ?? 90; $("s_ts").value = s.thinking_stuck_secs ?? 180;
     $("s_ow").value = s.tool_warn_secs ?? 180; $("s_os").value = s.tool_stuck_secs ?? 360; $("s_mc").value = s.min_complete_alert_secs ?? 60;
     $("s_lan").checked = !!s.lan_sync_enabled; $("s_webhook").value = s.alert_webhook_url || "";
@@ -1303,6 +1662,7 @@
       codex: $("s_codex").checked, claude: $("s_claude").checked, antigravity: $("s_agy").checked, sound: $("s_sound").checked,
       alert_on_stuck: $("s_stuck").checked, alert_on_suspect_stall: false, alert_on_rate_limit: $("s_rl").checked,
       alert_on_error: $("s_rl").checked, alert_on_complete: $("s_done").checked, alert_on_tracker: $("s_tracker").checked,
+      enable_global_pulse: $("s_pulse").checked, alert_on_global_degradation: $("s_pulse_alert").checked,
       thinking_warn_secs: parseInt($("s_tw").value, 10) || 90, thinking_stuck_secs: parseInt($("s_ts").value, 10) || 180,
       tool_warn_secs: parseInt($("s_ow").value, 10) || 180, tool_stuck_secs: parseInt($("s_os").value, 10) || 360,
       min_complete_alert_secs: parseInt($("s_mc").value, 10) || 60, auto_select_new_chats: true,
@@ -1347,6 +1707,7 @@
     else if (e.key === "o") $("btnObsToggle").click();
     else if (e.key === "e") $("btnExpandAll").click();
     else if (e.key === "p") $("viewAudit").click();
+    else if (e.key === "g") $("viewPulse").click();
     else if (e.key === "?") $("helpModal").classList.add("open");
     else if (e.key === "j" || e.key === "k") {
       const list = filteredThreads(); if (!list.length) return;

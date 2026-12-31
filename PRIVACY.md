@@ -25,6 +25,11 @@ never read or displayed (always `[REDACTED]`), browser cookie/credential databas
 query-string values on detected beacon URLs are stripped before storage, and Thread Bell never
 modifies your config files automatically.
 
+**Global Pulse (optional, anonymous read-only GET).** When enabled (default on, toggleable in
+Settings or the `Global Pulse` tab), Thread Bell performs anonymous `GET` requests every 3 minutes
+to `https://www.nerfcheck.com/api/status` and `/api/v1/probes` to correlate local stalls against
+global model/API outages. No local user IDs, thread titles, prompts, or credentials are ever sent.
+
 **What it stores.** Only your alert settings and local pairing token are written to your OS app data
 directory (`%LOCALAPPDATA%\Thread Bell` on Windows, `~/Library/Application Support/Thread Bell` on
 macOS). Run `thread-bell --uninstall` to remove them.

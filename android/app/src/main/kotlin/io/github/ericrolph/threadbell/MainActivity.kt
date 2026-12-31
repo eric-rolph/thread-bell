@@ -120,6 +120,29 @@ fun ThreadBellScreen() {
                             }
                         }
                     }
+                    output?.optJSONObject("pulse")?.takeIf { it.optBoolean("enabled", true) }?.let { p ->
+                        Spacer(Modifier.height(6.dp))
+                        val elev = p.optInt("elevated_count", 0)
+                        val spikes = p.optInt("spike_count", 0)
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (spikes > 0) Color(0xFFFDECEB)
+                                else if (elev > 0) Color(0xFFFEF6E4)
+                                else Color(0xFFE9F6F1)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Global Pulse (NerfCheck) · " + when {
+                                    spikes > 0 -> "$spikes nerf spike(s) active"
+                                    elev > 0 -> "$elev elevated model(s)"
+                                    else -> "All monitored models calm"
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("all" to "All", "codex" to "Codex", "claude" to "Claude", "antigravity" to "AGY").forEach { (k, lbl) ->

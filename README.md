@@ -29,8 +29,10 @@ flowchart LR
   SRV --> WEB & IOS & AND
 ```
 
-## Highlights (v2.0.0)
+## Highlights (v2.1.0)
 
+- **Global Pulse (NerfCheck Integration)**: new `Global Pulse` tab (`g` shortcut) and `thread-bell --pulse` CLI pull live zero-key, read-only model/harness regression telemetry and 9 API edge latency probes from [nerfcheck.com](https://www.nerfcheck.com) (`1.3×` calm band, `2.2×` spike band, smooth pure-SVG area chart, zero user data sent).
+- **"Is It Just Me?" Stall Correlation**: every thread's verdict card and stuck diagnosis automatically checks whether its active model or provider API edge probe is experiencing a global spike/latency issue, with one-click jump to Global Pulse.
 - **Local Forensic Privacy Audit & Live Beacon Shield**: new `Privacy Audit` tab (and `thread-bell --audit` CLI) scans Codex, Claude Code, and Antigravity strictly read-only for telemetry opt-outs (`~/.claude/settings.json`), persistent device IDs (`[REDACTED]` presence only), `Umber Finch` / `Glistening Summit` / `Sentry` artifacts, and Codex `analytics-events` / `codex_otel` rows.
 - **Cloaked First-Party Tracker Detection**: flags `s-cdn.anthropic.com` / `images/*.gif` (Sift + FingerprintJS), `statsigapi.net`, `datadoghq.com`, `sentry.io`, and `analytics-events` live across Codex logs, Wire Observer, and the mitmproxy bridge — with query strings stripped before storage, optional tracker alerts, copyable opt-out JSON, and one-click Brave Shields / uBlock rules (`||s-cdn.anthropic.com^`).
 - **Thinking vs. Stuck Root-Cause Diagnosis**: distinguishes healthy thinking/tool calls from `tool_hang`, `subagent_blocked` (parent waiting on a stuck child thread), `rate_limit_backoff`, `context_pressure`, and `model_inference_stall` with a live silence progress bar.
@@ -49,6 +51,7 @@ flowchart LR
 .\thread-bell.exe           # System tray + http://127.0.0.1:17840
 .\thread-bell.exe --check   # One-shot live scan across all 3 providers
 .\thread-bell.exe --audit   # Read-only forensic privacy & beacon audit report
+.\thread-bell.exe --pulse   # Live global model status & API edge probes (NerfCheck)
 .\thread-bell.exe --serve --bind-lan  # Headless + LAN pairing for iOS/Android
 ```
 

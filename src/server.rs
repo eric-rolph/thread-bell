@@ -22,6 +22,7 @@ use thread_bell_core::model::{
     TrackerSnapshot, TrackerState,
 };
 use thread_bell_core::parsers::wire::{EventFlagCount, WireIngestPayload, parse_wire_payload};
+use thread_bell_core::pulse::GlobalPulse;
 use thread_bell_core::report;
 use tokio::sync::{RwLock, broadcast};
 use tokio_stream::StreamExt;
@@ -38,7 +39,7 @@ pub struct AppShared {
     pub port: u16,
     pub observer_port: u16,
     pub wire_seq: Arc<AtomicU64>,
-    http_client: reqwest::Client,
+    pub http_client: reqwest::Client,
 }
 
 impl AppShared {
@@ -96,6 +97,17 @@ impl AppShared {
             self.dispatch_alerts(std::slice::from_ref(a)).await;
         }
         alert
+    }
+
+    pub async fn update_pulse(&self, pulse: GlobalPulse) {
+        let alerts = {
+            let mut s = self.state.write().await;
+            s.update_pulse(pulse, Utc::now())
+        };
+        self.broadcast_snapshot().await;
+        if !alerts.is_empty() {
+            self.dispatch_alerts(&alerts).await;
+        }
     }
 
     pub async fn bump_filter_error(&self) {
@@ -222,6 +234,8 @@ pub fn build_router(shared: AppShared) -> Router {
             "/api/v1/forensics/test-beacon",
             post(forensics_test_beacon_handler),
         )
+        .route("/api/v1/pulse/refresh", post(pulse_refresh_handler))
+        .route("/api/v1/pulse/toggle", post(pulse_toggle_handler))
         .route("/api/v1/pairing", get(pairing_handler))
         .with_state(shared)
 }
@@ -633,6 +647,64 @@ async fn observer_test_wire_handler(
     let tid = shared.ingest_record(rec).await;
     Ok(Json(
         serde_json::json!({ "ok": true, "id": rec_id, "thread_id": tid }),
+    ))
+}
+
+async fn pulse_refresh_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let enabled = shared.state.read().await.settings.enable_global_pulse;
+    if !enabled {
+        let pulse = shared.state.read().await.pulse.clone();
+        return Ok(Json(
+            serde_json::json!({ "ok": true, "enabled": false, "pulse": pulse }),
+        ));
+    }
+    let pulse = crate::collectors::pulse::fetch_nerfcheck(&shared.http_client).await;
+    shared.update_pulse(pulse.clone()).await;
+    Ok(Json(
+        serde_json::json!({ "ok": true, "enabled": true, "pulse": pulse }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct PulseToggleBody {
+    enabled: bool,
+}
+
+async fn pulse_toggle_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<PulseToggleBody>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let updated_settings = {
+        let mut s = shared.state.write().await;
+        s.settings.enable_global_pulse = body.enabled;
+        s.pulse.enabled = body.enabled;
+        s.settings.clone()
+    };
+    {
+        let mut cfg = shared.config.write().await;
+        cfg.settings = updated_settings;
+        let _ = store::save(&shared.data_dir, &cfg);
+    }
+    if body.enabled {
+        let pulse = crate::collectors::pulse::fetch_nerfcheck(&shared.http_client).await;
+        shared.update_pulse(pulse).await;
+    } else {
+        shared.broadcast_snapshot().await;
+    }
+    Ok(Json(
+        serde_json::json!({ "ok": true, "enabled": body.enabled }),
     ))
 }
 
@@ -1220,5 +1292,36 @@ mod tests {
         assert!(md.contains("s-cdn.anthropic.com/images/b.gif"));
         assert!(md.contains("events.statsigapi.net/v1/rgstr"));
         assert!(!md.contains("must_strip_me"));
+    }
+
+    #[tokio::test]
+    async fn pulse_toggle_disables_and_updates_snapshot_offline() {
+        let shared = test_shared("v21-pulse-token-123");
+        let app = build_router(shared);
+        let lo: SocketAddr = "127.0.0.1:50007".parse().unwrap();
+
+        let toggle = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/pulse/toggle",
+                lo,
+                None,
+                Some(serde_json::json!({ "enabled": false })),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(toggle.status(), StatusCode::OK);
+
+        let snap = app
+            .oneshot(req_with_addr("GET", "/api/v1/snapshot", lo, None, None))
+            .await
+            .unwrap();
+        assert_eq!(snap.status(), StatusCode::OK);
+        let val: serde_json::Value =
+            serde_json::from_slice(&to_bytes(snap.into_body(), 1024 * 1024).await.unwrap())
+                .unwrap();
+        assert_eq!(val["pulse"]["enabled"], false);
+        assert_eq!(val["settings"]["enable_global_pulse"], false);
     }
 }

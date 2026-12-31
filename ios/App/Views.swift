@@ -60,6 +60,22 @@ struct LiveThreadsView: View {
                                 .foregroundStyle(optSet < optTot ? .orange : .secondary)
                         }
                     }
+                    if let p = client.pulse, p.enabled != false {
+                        let elev = p.elevatedCount ?? 0
+                        let spikes = p.spikeCount ?? 0
+                        HStack {
+                            Label(
+                                spikes > 0 ? "Global Pulse: \(spikes) spike(s)" : elev > 0 ? "Global Pulse: \(elev) elevated" : "Global Pulse: All calm",
+                                systemImage: spikes > 0 ? "exclamationmark.triangle.fill" : elev > 0 ? "waveform.path.ecg" : "checkmark.circle"
+                            )
+                            .font(.caption.bold())
+                            .foregroundStyle(spikes > 0 ? .red : elev > 0 ? .orange : .green)
+                            Spacer()
+                            Text("NerfCheck")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 Section {
                     Picker("Provider", selection: $filter) {

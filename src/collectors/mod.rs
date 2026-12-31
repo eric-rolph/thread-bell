@@ -4,6 +4,7 @@ pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod forensics;
+pub mod pulse;
 
 use std::collections::HashMap;
 use std::fs::File;

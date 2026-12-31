@@ -367,6 +367,8 @@ pub struct ThreadSummary {
     pub last_error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_error_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub global_context: Option<crate::pulse::ThreadGlobalContext>,
 }
 
 fn default_verdict_level() -> String {
@@ -430,6 +432,7 @@ impl ThreadSummary {
             base_phase: None,
             last_error: None,
             last_error_at: None,
+            global_context: None,
         }
     }
 
@@ -452,6 +455,7 @@ pub enum AlertKind {
     NeedsInput,
     Completed,
     TrackingBeacon,
+    GlobalDegradation,
 }
 
 impl AlertKind {
@@ -497,6 +501,8 @@ pub struct AlertSettings {
     pub alert_on_error: bool,
     pub alert_on_complete: bool,
     pub alert_on_tracker: bool,
+    pub enable_global_pulse: bool,
+    pub alert_on_global_degradation: bool,
     pub thinking_warn_secs: u64,
     pub thinking_stuck_secs: u64,
     pub tool_warn_secs: u64,
@@ -520,6 +526,8 @@ impl Default for AlertSettings {
             alert_on_error: true,
             alert_on_complete: true,
             alert_on_tracker: true,
+            enable_global_pulse: true,
+            alert_on_global_degradation: true,
             thinking_warn_secs: 90,
             thinking_stuck_secs: 180,
             tool_warn_secs: 180,
@@ -561,6 +569,7 @@ impl AlertSettings {
             AlertKind::NeedsInput => true,
             AlertKind::Completed => self.alert_on_complete,
             AlertKind::TrackingBeacon => self.alert_on_tracker,
+            AlertKind::GlobalDegradation => self.alert_on_global_degradation,
         }
     }
 }
@@ -607,6 +616,8 @@ pub struct TrackerSnapshot {
     pub alerts: Vec<AlertEvent>,
     #[serde(default)]
     pub forensics: crate::forensics::ForensicAudit,
+    #[serde(default)]
+    pub pulse: crate::pulse::GlobalPulse,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -620,6 +631,8 @@ pub struct TrackerState {
     pub alerts: Vec<AlertEvent>,
     #[serde(default)]
     pub forensics: crate::forensics::ForensicAudit,
+    #[serde(default)]
+    pub pulse: crate::pulse::GlobalPulse,
     #[serde(default)]
     pub alerted_keys: HashSet<String>,
     #[serde(default)]
@@ -720,6 +733,61 @@ impl TrackerState {
 
     pub fn is_snoozed(&self, now: DateTime<Utc>) -> bool {
         self.snoozed_until.is_some_and(|until| until > now)
+    }
+
+    pub fn update_pulse(
+        &mut self,
+        pulse: crate::pulse::GlobalPulse,
+        now: DateTime<Utc>,
+    ) -> Vec<AlertEvent> {
+        self.pulse = pulse;
+        if !self.pulse.enabled || !self.settings.alert_on_global_degradation || self.is_snoozed(now)
+        {
+            return Vec::new();
+        }
+        let day = now.format("%Y-%m-%d").to_string();
+        let mut emitted = Vec::new();
+        let mut seen_ids = HashSet::new();
+        let recent_threads: Vec<(Provider, Option<String>)> = self
+            .threads
+            .values()
+            .filter(|t| t.is_active || (now - t.last_event_at).num_seconds() <= 6 * 3600)
+            .map(|t| (t.provider, t.model.clone()))
+            .collect();
+
+        for (provider, model) in recent_threads {
+            let Some(gc) =
+                crate::pulse::match_thread_to_pulse(provider, model.as_deref(), &self.pulse)
+            else {
+                continue;
+            };
+            if !crate::pulse::is_spike_status(&gc.status) || !seen_ids.insert(gc.entry_id.clone()) {
+                continue;
+            }
+            let key = format!("pulse:{}:{day}", gc.entry_id);
+            if self.alerted_keys.contains(&key) {
+                continue;
+            }
+            self.alerted_keys.insert(key);
+            self.alert_seq = self.alert_seq.saturating_add(1);
+            let alert = AlertEvent {
+                id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
+                provider,
+                kind: AlertKind::GlobalDegradation,
+                thread_id: format!("pulse:{}", gc.entry_id),
+                turn_id: None,
+                title: format!("{} ({})", gc.name, gc.status.replace('_', " ")),
+                model,
+                elapsed_secs: 0,
+                detail: gc.summary,
+                timestamp: now,
+                acknowledged: false,
+            };
+            self.alerts.insert(0, alert.clone());
+            emitted.push(alert);
+        }
+        self.alerts.truncate(MAX_ALERTS);
+        emitted
     }
 
     pub fn record_beacon(
@@ -1431,6 +1499,15 @@ impl TrackerState {
             } else {
                 t.child_thread_ids.clear();
             }
+            t.global_context =
+                crate::pulse::match_thread_to_pulse(t.provider, t.model.as_deref(), &self.pulse);
+            if let (Some(diag), Some(gc)) = (&mut t.stuck_diagnosis, &t.global_context)
+                && gc.likely_upstream
+                && !diag.detail.contains("Upstream signal:")
+            {
+                diag.detail
+                    .push_str(&format!(" · Upstream signal: {}", gc.summary));
+            }
         }
 
         threads.sort_by(|a, b| {
@@ -1526,6 +1603,7 @@ impl TrackerState {
             threads,
             alerts: self.alerts.clone(),
             forensics: self.forensics.clone(),
+            pulse: self.pulse.clone(),
         }
     }
 }

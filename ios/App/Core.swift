@@ -13,6 +13,8 @@ enum Core {
         var alertOnError = true
         var alertOnComplete = true
         var alertOnTracker = true
+        var enableGlobalPulse = true
+        var alertOnGlobalDegradation = true
         var thinkingWarnSecs = 90
         var thinkingStuckSecs = 180
         var toolWarnSecs = 180
@@ -110,6 +112,12 @@ enum Core {
         var persistentIdsFound: Int?
     }
 
+    struct GlobalPulseSummary: Decodable {
+        var enabled: Bool?
+        var elevatedCount: Int?
+        var spikeCount: Int?
+    }
+
     struct Output: Decodable {
         var state: String
         var notification: NotificationPayload?
@@ -117,6 +125,7 @@ enum Core {
         var threads: [ThreadItem]
         var alerts: [AlertItem]
         var forensics: ForensicAuditSummary?
+        var pulse: GlobalPulseSummary?
     }
 
     static func process(state: String?, settings: Settings, snapshotJSON: Data, now: Int) -> Output? {

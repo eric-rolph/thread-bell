@@ -98,6 +98,63 @@ pub fn run_audit_cli() -> Result<(), String> {
     Ok(())
 }
 
+pub fn run_pulse_cli() -> Result<(), String> {
+    let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::new();
+    let pulse = rt.block_on(crate::collectors::pulse::fetch_nerfcheck(&client));
+    println!(
+        "Thread Bell Global Pulse — {} ({})",
+        pulse.attribution,
+        pulse.fetched_at.map(|d| d.to_rfc3339()).unwrap_or_default()
+    );
+    if let Some(err) = &pulse.last_error {
+        return Err(format!("NerfCheck fetch failed: {err}"));
+    }
+    println!(
+        "Summary: {} elevated · {} spike(s)\n",
+        pulse.elevated_count, pulse.spike_count
+    );
+    println!("Models:");
+    for m in &pulse.models {
+        println!(
+            "  {:18} {:11} {:5.2}x calm  1h={:<2} 24h={:<3} {}",
+            m.name,
+            m.status,
+            m.calm_multiplier,
+            m.reports_1h,
+            m.reports_24h,
+            m.top_symptom.as_deref().unwrap_or("")
+        );
+    }
+    println!("\nTools / Harnesses:");
+    for t in &pulse.tools {
+        println!(
+            "  {:18} {:11} {:5.2}x calm  1h={:<2} 24h={:<3}",
+            t.name, t.status, t.calm_multiplier, t.reports_1h, t.reports_24h
+        );
+    }
+    println!("\nAPI Edge Probes:");
+    for p in &pulse.probes {
+        let lat = p
+            .latest_latency_ms
+            .map(|v| format!("{v:.0}ms"))
+            .unwrap_or_else(|| "—".into());
+        let p95 = p
+            .p95_latency_24h_ms
+            .map(|v| format!("{v:.0}ms"))
+            .unwrap_or_else(|| "—".into());
+        let up = p
+            .uptime_24h_pct
+            .map(|v| format!("{v:.1}%"))
+            .unwrap_or_else(|| "—".into());
+        println!(
+            "  {:24} {:14} rtt={:<7} p95={:<7} uptime={}",
+            p.label, p.state, lat, p95, up
+        );
+    }
+    Ok(())
+}
+
 pub fn run_headless(
     dir: PathBuf,
     port: u16,
@@ -116,6 +173,8 @@ pub fn run_headless(
     rt.block_on(async move {
         let s1 = shared.clone();
         tokio::spawn(async move { poll_loop(s1, None).await });
+        let s_pulse = shared.clone();
+        tokio::spawn(async move { crate::collectors::pulse::pulse_poll_loop(s_pulse).await });
         let s2 = shared.clone();
         tokio::spawn(async move {
             if let Err(e) = observer::run_observer_proxy(observer_port, s2).await {
@@ -178,6 +237,7 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
     let s_poll = shared.clone();
     let s_srv = shared.clone();
     let s_obs = shared.clone();
+    let s_pulse = shared.clone();
     let rt_proxy = event_loop.create_proxy();
     let holder_poll = status_holder.clone();
     let rt_bg = rt.clone();
@@ -193,6 +253,7 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
                     eprintln!("observer proxy warning: {e}");
                 }
             });
+            tokio::spawn(async move { crate::collectors::pulse::pulse_poll_loop(s_pulse).await });
             poll_loop(s_poll, Some((rt_proxy, holder_poll))).await;
         });
     });

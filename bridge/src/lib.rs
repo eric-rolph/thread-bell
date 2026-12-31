@@ -11,6 +11,7 @@ use thread_bell_core::messages;
 use thread_bell_core::model::{
     AlertEvent, AlertSettings, ObserverState, ThreadSummary, TrackerSnapshot, TrackerState,
 };
+use thread_bell_core::pulse::GlobalPulse;
 
 #[derive(Deserialize)]
 struct Input {
@@ -40,6 +41,7 @@ struct Output {
     threads: Vec<ThreadSummary>,
     alerts: Vec<AlertEvent>,
     forensics: ForensicAudit,
+    pulse: GlobalPulse,
 }
 
 fn process(input_json: &str) -> Result<String, String> {
@@ -53,6 +55,7 @@ fn process(input_json: &str) -> Result<String, String> {
     state.settings = input.settings;
     state.observer = input.snapshot.observer;
     state.forensics = input.snapshot.forensics;
+    state.pulse = input.snapshot.pulse;
 
     // Merge server-supplied threads into local state for mobile deduplication & alert evaluation.
     for thread in input.snapshot.threads {
@@ -85,6 +88,7 @@ fn process(input_json: &str) -> Result<String, String> {
         threads: snap.threads,
         alerts: snap.alerts,
         forensics: snap.forensics,
+        pulse: snap.pulse,
     };
     serde_json::to_string(&output).map_err(|e| e.to_string())
 }
@@ -157,13 +161,15 @@ mod tests {
             "settings": {},
             "threads": [t],
             "alerts": [],
-            "forensics": { "opt_outs_set": 2, "opt_outs_total": 5, "umber_finch_clean": true }
+            "forensics": { "opt_outs_set": 2, "opt_outs_total": 5, "umber_finch_clean": true },
+            "pulse": { "enabled": true, "elevated_count": 1, "spike_count": 0 }
         });
         let first =
             call(&json!({ "state": null, "settings": {}, "snapshot": snap, "now": now })).unwrap();
         assert!(first["notification"].is_null());
         assert_eq!(first["forensics"]["opt_outs_set"], 2);
         assert_eq!(first["forensics"]["umber_finch_clean"], true);
+        assert_eq!(first["pulse"]["elevated_count"], 1);
 
         let mut t2 = t.clone();
         t2.active_turn_id = Some("turn-2".into());
