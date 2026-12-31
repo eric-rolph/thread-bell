@@ -14,6 +14,8 @@ const FILE_NAME: &str = "settings.json";
 pub struct PersistedConfig {
     pub settings: AlertSettings,
     pub pairing_token: String,
+    pub watched_threads: Vec<String>,
+    pub muted_threads: Vec<String>,
 }
 
 impl Default for PersistedConfig {
@@ -21,6 +23,8 @@ impl Default for PersistedConfig {
         Self {
             settings: AlertSettings::default(),
             pairing_token: generate_token(),
+            watched_threads: Vec::new(),
+            muted_threads: Vec::new(),
         }
     }
 }

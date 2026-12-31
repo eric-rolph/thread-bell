@@ -22,20 +22,34 @@ mod unix_stub {
             .map(|d| d.join("thread-bell"))
     }
     pub fn attach_console() {}
-    pub fn register_app(_data_dir: &Path) -> Result<(), String> { Ok(()) }
+    pub fn register_app(_data_dir: &Path) -> Result<(), String> {
+        Ok(())
+    }
     pub fn unregister_app() {}
     pub fn show(toast: Toast) -> Result<(), String> {
         eprintln!("[ALERT] {} — {}", toast.title, toast.body);
         Ok(())
     }
-    pub fn notifications_off() -> bool { false }
+    pub fn notifications_off() -> bool {
+        false
+    }
     pub fn open_notification_settings() {}
-    pub fn alert(message: &str) { eprintln!("{message}"); }
-    pub fn finish() -> Result<(), String> { Ok(()) }
-    pub fn open_url(url: &str) { eprintln!("Open: {url}"); }
-    pub fn starts_at_login() -> bool { false }
+    pub fn alert(message: &str) {
+        eprintln!("{message}");
+    }
+    pub fn finish() -> Result<(), String> {
+        Ok(())
+    }
+    pub fn open_url(url: &str) {
+        eprintln!("Open: {url}");
+    }
+    pub fn starts_at_login() -> bool {
+        false
+    }
     pub fn repair_start_at_login() {}
-    pub fn set_start_at_login(_enabled: bool) -> Result<(), String> { Ok(()) }
+    pub fn set_start_at_login(_enabled: bool) -> Result<(), String> {
+        Ok(())
+    }
 }
 #[cfg(not(any(windows, target_os = "macos")))]
 pub use unix_stub::*;

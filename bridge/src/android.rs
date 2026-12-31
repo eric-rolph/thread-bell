@@ -15,7 +15,9 @@ pub extern "system" fn Java_io_github_ericrolph_threadbell_Core_process<'local>(
     };
     let text = String::from_utf8_lossy(&bytes);
     match std::panic::catch_unwind(|| super::process(&text)) {
-        Ok(Ok(out)) => env.byte_array_from_slice(out.as_bytes()).unwrap_or_default(),
+        Ok(Ok(out)) => env
+            .byte_array_from_slice(out.as_bytes())
+            .unwrap_or_default(),
         _ => JByteArray::default(),
     }
 }

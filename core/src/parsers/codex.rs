@@ -142,7 +142,13 @@ pub fn parse_codex_log_row(
                         || k == "x-ratelimit-remaining-requests"
                         || k == "x-ratelimit-remaining-tokens"
                     {
-                        rows.push(MetadataRow::new(k.clone(), v.clone(), "string", None, "header"));
+                        rows.push(MetadataRow::new(
+                            k.clone(),
+                            v.clone(),
+                            "string",
+                            None,
+                            "header",
+                        ));
                     }
                 }
                 let req_id = headers.get("x-oai-request-id").cloned();
@@ -185,6 +191,8 @@ pub fn parse_codex_log_row(
                     headers,
                     rows,
                     anomalies,
+                    diff: None,
+                    cost: None,
                     sanitized_json,
                 })));
             }
@@ -198,23 +206,53 @@ pub fn parse_codex_log_row(
             let mut rows = Vec::new();
             let mut anomalies = Vec::new();
             if let Some(t) = &transport {
-                rows.push(MetadataRow::new("transport", t, "string", None, "transport"));
+                rows.push(MetadataRow::new(
+                    "transport",
+                    t,
+                    "string",
+                    None,
+                    "transport",
+                ));
             }
             if let Some(p) = &api_path {
                 rows.push(MetadataRow::new("api.path", p, "string", None, "transport"));
             }
             if let Some(w) = &warmup {
-                rows.push(MetadataRow::new("websocket.warmup", w, "boolean", None, "transport"));
+                rows.push(MetadataRow::new(
+                    "websocket.warmup",
+                    w,
+                    "boolean",
+                    None,
+                    "transport",
+                ));
             }
             if let Some(h) = &has_meta {
-                rows.push(MetadataRow::new("turn.has_metadata_header", h, "boolean", None, "header"));
+                rows.push(MetadataRow::new(
+                    "turn.has_metadata_header",
+                    h,
+                    "boolean",
+                    None,
+                    "header",
+                ));
             }
             if let Some(r) = &non_inc_reason {
-                rows.push(MetadataRow::new("non_incremental_reason", r, "string", None, "cache"));
+                rows.push(MetadataRow::new(
+                    "non_incremental_reason",
+                    r,
+                    "string",
+                    None,
+                    "cache",
+                ));
                 anomalies.push(format!("Non-incremental request ({r})"));
             }
             if let Some(e) = &effort {
-                rows.push(MetadataRow::new("reasoning_effort", e, "string", None, "model"));
+                rows.push(MetadataRow::new(
+                    "reasoning_effort",
+                    e,
+                    "string",
+                    None,
+                    "model",
+                ));
             }
             let sanitized_json = json!({
                 "source": "codex_core::client",
@@ -247,14 +285,30 @@ pub fn parse_codex_log_row(
                 headers: BTreeMap::new(),
                 rows,
                 anomalies,
+                diff: None,
+                cost: None,
                 sanitized_json,
             })))
         }
         "codex_otel.agent_communication" => {
-            let op = extract_kv(body, "codex.op").or_else(|| extract_kv(body, "otel.name")).unwrap_or("inter_agent");
-            let mut rows = vec![MetadataRow::new("agent_comm.op", op, "string", None, "agent")];
+            let op = extract_kv(body, "codex.op")
+                .or_else(|| extract_kv(body, "otel.name"))
+                .unwrap_or("inter_agent");
+            let mut rows = vec![MetadataRow::new(
+                "agent_comm.op",
+                op,
+                "string",
+                None,
+                "agent",
+            )];
             if let Some(e) = &effort {
-                rows.push(MetadataRow::new("reasoning_effort", e, "string", None, "model"));
+                rows.push(MetadataRow::new(
+                    "reasoning_effort",
+                    e,
+                    "string",
+                    None,
+                    "model",
+                ));
             }
             Some(CodexEvent::Response(Box::new(ResponseRecord {
                 id: format!("codex-comm-{id}"),
@@ -275,6 +329,8 @@ pub fn parse_codex_log_row(
                 headers: BTreeMap::new(),
                 rows,
                 anomalies: Vec::new(),
+                diff: None,
+                cost: None,
                 sanitized_json: json!({
                     "source": "codex_otel.agent_communication",
                     "thread_id": thread_id,
@@ -320,7 +376,13 @@ pub fn parse_codex_log_row(
                     rows.push(MetadataRow::new("item_id", iid, "string", None, "id"));
                 }
                 if let Some(e) = &effort {
-                    rows.push(MetadataRow::new("codex.request.reasoning_effort", e, "string", None, "model"));
+                    rows.push(MetadataRow::new(
+                        "codex.request.reasoning_effort",
+                        e,
+                        "string",
+                        None,
+                        "model",
+                    ));
                 }
                 let sanitized_json = json!({
                     "source": "codex_core::stream_events_utils",
@@ -351,6 +413,8 @@ pub fn parse_codex_log_row(
                     headers: BTreeMap::new(),
                     rows,
                     anomalies: Vec::new(),
+                    diff: None,
+                    cost: None,
                     sanitized_json,
                 })));
             }
@@ -382,19 +446,49 @@ pub fn parse_codex_log_row(
             }
             let mut rows = Vec::new();
             if let Some(t) = total {
-                rows.push(MetadataRow::new("total_usage_tokens", t.to_string(), "number", None, "usage"));
+                rows.push(MetadataRow::new(
+                    "total_usage_tokens",
+                    t.to_string(),
+                    "number",
+                    None,
+                    "usage",
+                ));
             }
             if let Some(l) = ctx_limit {
-                rows.push(MetadataRow::new("full_context_window_limit", l.to_string(), "number", None, "usage"));
+                rows.push(MetadataRow::new(
+                    "full_context_window_limit",
+                    l.to_string(),
+                    "number",
+                    None,
+                    "usage",
+                ));
             }
             if let Some(s) = scope_limit {
-                rows.push(MetadataRow::new("auto_compact_scope_limit", s.to_string(), "number", None, "usage"));
+                rows.push(MetadataRow::new(
+                    "auto_compact_scope_limit",
+                    s.to_string(),
+                    "number",
+                    None,
+                    "usage",
+                ));
             }
             if let Some(n) = &needs_follow {
-                rows.push(MetadataRow::new("model_needs_follow_up", n, "boolean", None, "state"));
+                rows.push(MetadataRow::new(
+                    "model_needs_follow_up",
+                    n,
+                    "boolean",
+                    None,
+                    "state",
+                ));
             }
             if let Some(lr) = &limit_reached {
-                rows.push(MetadataRow::new("token_limit_reached", lr, "boolean", None, "usage"));
+                rows.push(MetadataRow::new(
+                    "token_limit_reached",
+                    lr,
+                    "boolean",
+                    None,
+                    "usage",
+                ));
             }
             let mut anomalies = Vec::new();
             if let (Some(t), Some(sl)) = (total, scope_limit)
@@ -449,8 +543,23 @@ pub fn parse_codex_log_row(
                 headers: BTreeMap::new(),
                 rows,
                 anomalies,
+                diff: None,
+                cost: None,
                 sanitized_json,
             })))
+        }
+        "codex_core::tools::parallel" => {
+            let tool = extract_kv(body, "tool_name")
+                .or_else(|| extract_kv(body, "otel.name"))
+                .unwrap_or("parallel_tool");
+            Some(CodexEvent::ToolActivity {
+                thread_id,
+                turn_id,
+                tool_name: tool.to_string(),
+                host_duration_ms: None,
+                outcome: None,
+                timestamp,
+            })
         }
         _ => None,
     }
@@ -474,8 +583,14 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                 .and_then(Value::as_str)
                 .unwrap_or(fallback_thread_id)
                 .to_string();
-            let cwd = payload.get("cwd").and_then(Value::as_str).map(str::to_string);
-            let model = payload.get("model").and_then(Value::as_str).map(str::to_string);
+            let cwd = payload
+                .get("cwd")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let model = payload
+                .get("model")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             let parent = payload
                 .get("source")
                 .and_then(|s| s.get("subagent"))
@@ -503,7 +618,11 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                 .to_string();
             let turn_id = payload
                 .get("turn_id")
-                .or_else(|| payload.get("turn_attribution").and_then(|a| a.get("turn_id")))
+                .or_else(|| {
+                    payload
+                        .get("turn_attribution")
+                        .and_then(|a| a.get("turn_id"))
+                })
                 .and_then(Value::as_str)
                 .map(str::to_string);
             match ev_type {
@@ -518,38 +637,76 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                     timestamp,
                 }),
                 "token_count" => {
-                    let total_obj = payload.get("info")?.get("total_token_usage")?;
+                    let info = payload.get("info")?;
+                    // Prefer per-call `last_token_usage` so cost & cache metrics aren't double-counted.
+                    let (tok_obj, matched_by) = if let Some(last) = info.get("last_token_usage") {
+                        (last, "rollout_token_count")
+                    } else if let Some(total) = info.get("total_token_usage") {
+                        (total, "rollout_token_count_cumulative")
+                    } else {
+                        return None;
+                    };
                     let usage = UsageStats {
-                        input_tokens: total_obj.get("input_tokens").and_then(Value::as_u64),
-                        cached_input_tokens: total_obj
+                        input_tokens: tok_obj.get("input_tokens").and_then(Value::as_u64),
+                        cached_input_tokens: tok_obj
                             .get("cached_input_tokens")
                             .and_then(Value::as_u64),
-                        cache_write_tokens: total_obj
+                        cache_write_tokens: tok_obj
                             .get("cache_write_input_tokens")
                             .and_then(Value::as_u64),
-                        output_tokens: total_obj.get("output_tokens").and_then(Value::as_u64),
-                        reasoning_tokens: total_obj
+                        output_tokens: tok_obj.get("output_tokens").and_then(Value::as_u64),
+                        reasoning_tokens: tok_obj
                             .get("reasoning_output_tokens")
                             .and_then(Value::as_u64),
-                        total_tokens: total_obj.get("total_tokens").and_then(Value::as_u64),
+                        total_tokens: tok_obj.get("total_tokens").and_then(Value::as_u64),
                         context_limit: None,
                         auto_compact_limit: None,
                     };
                     let mut rows = Vec::new();
                     if let Some(i) = usage.input_tokens {
-                        rows.push(MetadataRow::new("input_tokens", i.to_string(), "number", None, "usage"));
+                        rows.push(MetadataRow::new(
+                            "input_tokens",
+                            i.to_string(),
+                            "number",
+                            None,
+                            "usage",
+                        ));
                     }
                     if let Some(c) = usage.cached_input_tokens {
-                        rows.push(MetadataRow::new("cached_input_tokens", c.to_string(), "number", None, "cache"));
+                        rows.push(MetadataRow::new(
+                            "cached_input_tokens",
+                            c.to_string(),
+                            "number",
+                            None,
+                            "cache",
+                        ));
                     }
                     if let Some(o) = usage.output_tokens {
-                        rows.push(MetadataRow::new("output_tokens", o.to_string(), "number", None, "usage"));
+                        rows.push(MetadataRow::new(
+                            "output_tokens",
+                            o.to_string(),
+                            "number",
+                            None,
+                            "usage",
+                        ));
                     }
                     if let Some(r) = usage.reasoning_tokens {
-                        rows.push(MetadataRow::new("reasoning_output_tokens", r.to_string(), "number", None, "usage"));
+                        rows.push(MetadataRow::new(
+                            "reasoning_output_tokens",
+                            r.to_string(),
+                            "number",
+                            None,
+                            "usage",
+                        ));
                     }
                     if let Some(pct) = usage.cache_hit_pct() {
-                        rows.push(MetadataRow::new("cache_hit_pct", format!("{pct:.1}%"), "percent", None, "cache"));
+                        rows.push(MetadataRow::new(
+                            "cache_hit_pct",
+                            format!("{pct:.1}%"),
+                            "percent",
+                            None,
+                            "cache",
+                        ));
                     }
                     let ordinal = v.get("ordinal").and_then(Value::as_u64).unwrap_or(0);
                     Some(CodexEvent::Response(Box::new(ResponseRecord {
@@ -563,7 +720,7 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                         request_model: None,
                         response_model: None,
                         status_badge: "Token usage".into(),
-                        matched_by: "rollout_token_count".into(),
+                        matched_by: matched_by.into(),
                         connection_reused: None,
                         request_start_ms: Some(timestamp.timestamp_millis()),
                         timing: TimingBreakdown::default(),
@@ -571,6 +728,8 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                         headers: BTreeMap::new(),
                         rows,
                         anomalies: Vec::new(),
+                        diff: None,
+                        cost: None,
                         sanitized_json: json!({
                             "source": "codex_rollout",
                             "thread_id": tid,
@@ -587,7 +746,10 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
             if item_type == "message"
                 && payload.get("role").and_then(Value::as_str) == Some("assistant")
             {
-                let item_id = payload.get("id").and_then(Value::as_str).map(str::to_string);
+                let item_id = payload
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
                 let status = payload
                     .get("status")
                     .and_then(Value::as_str)
@@ -627,6 +789,8 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                     headers: BTreeMap::new(),
                     rows,
                     anomalies: Vec::new(),
+                    diff: None,
+                    cost: None,
                     sanitized_json: json!({
                         "source": "codex_rollout_message",
                         "thread_id": fallback_thread_id,
@@ -694,7 +858,9 @@ fn extract_json_headers(text: &str) -> Vec<(String, String)> {
             }
         }
     }
-    let Some(end_idx) = end else { return Vec::new() };
+    let Some(end_idx) = end else {
+        return Vec::new();
+    };
     let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&text[json_start..end_idx]) else {
         return Vec::new();
     };
@@ -726,7 +892,16 @@ mod tests {
     #[test]
     fn parses_codex_http_and_strips_auth() {
         let body = r#"Request completed method=POST url=https://chatgpt.com/backend-api/codex/responses status=200 OK headers={"x-oai-request-id": "req_123", "x-codex-safety-buffering-enabled": "true", "authorization": "Bearer secret", "server-timing": "total;dur=3648.7, pre_inference;dur=48.8"}"#;
-        let ev = parse_codex_log_row(42, 1798700324, 0, "DEBUG", "codex_http_client::client", body, Some("tid-1")).unwrap();
+        let ev = parse_codex_log_row(
+            42,
+            1798700324,
+            0,
+            "DEBUG",
+            "codex_http_client::client",
+            body,
+            Some("tid-1"),
+        )
+        .unwrap();
         match ev {
             CodexEvent::Response(rec) => {
                 assert_eq!(rec.thread_id, "tid-1");
@@ -741,11 +916,25 @@ mod tests {
     #[test]
     fn parses_codex_ws_span_and_token_usage() {
         let ws = r#"session_loop{thread_id=01a2c4e4}:turn{model=gpt-6.3-astra}:model_client.stream_responses_websocket{model=gpt-6.3-astra wire_api=responses transport="responses_websocket" turn.has_metadata_header=true websocket.warmup=false api.path="/responses"}: non-incremental request reason="input_mismatch""#;
-        let ev = parse_codex_log_row(9, 1798700000, 0, "TRACE", "codex_core::client", ws, None).unwrap();
-        assert!(matches!(ev, CodexEvent::Response(r) if r.connection_reused == Some(false) && r.anomalies.iter().any(|a| a.contains("input_mismatch"))));
+        let ev =
+            parse_codex_log_row(9, 1798700000, 0, "TRACE", "codex_core::client", ws, None).unwrap();
+        assert!(
+            matches!(ev, CodexEvent::Response(r) if r.connection_reused == Some(false) && r.anomalies.iter().any(|a| a.contains("input_mismatch")))
+        );
 
         let tok = r#"turn_id=01a2ca80 total_usage_tokens=220000 auto_compact_scope_limit=Some(244800) full_context_window_limit=Some(258400) model_needs_follow_up=true token_limit_reached=false"#;
-        let ev2 = parse_codex_log_row(10, 1798700001, 0, "TRACE", "codex_core::session::turn", tok, Some("01a2c4e4")).unwrap();
-        assert!(matches!(ev2, CodexEvent::Response(r) if r.usage.total_tokens == Some(220000) && r.anomalies.iter().any(|a| a.contains("auto-compact"))));
+        let ev2 = parse_codex_log_row(
+            10,
+            1798700001,
+            0,
+            "TRACE",
+            "codex_core::session::turn",
+            tok,
+            Some("01a2c4e4"),
+        )
+        .unwrap();
+        assert!(
+            matches!(ev2, CodexEvent::Response(r) if r.usage.total_tokens == Some(220000) && r.anomalies.iter().any(|a| a.contains("auto-compact")))
+        );
     }
 }

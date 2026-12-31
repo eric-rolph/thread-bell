@@ -23,7 +23,9 @@ use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 use thread_bell_core::model::Provider;
-use thread_bell_core::parsers::wire::{StreamFrameAccumulator, WireIngestPayload, parse_wire_payload};
+use thread_bell_core::parsers::wire::{
+    StreamFrameAccumulator, WireIngestPayload, parse_wire_payload,
+};
 use thread_bell_core::sanitize::sanitize_headers;
 use tokio_tungstenite::tungstenite::Message as TungWsMsg;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -139,7 +141,15 @@ async fn proxy_anthropic(
         .unwrap_or_default();
     let target = format!("https://api.anthropic.com/{rest}{query}");
     let bytes = to_bytes(body, 64 * 1024 * 1024).await.unwrap_or_default();
-    http_passthrough(ctx, Provider::Claude, parts.method, target, parts.headers, bytes).await
+    http_passthrough(
+        ctx,
+        Provider::Claude,
+        parts.method,
+        target,
+        parts.headers,
+        bytes,
+    )
+    .await
 }
 
 async fn proxy_gemini(
@@ -155,7 +165,15 @@ async fn proxy_gemini(
         .unwrap_or_default();
     let target = format!("https://generativelanguage.googleapis.com/{rest}{query}");
     let bytes = to_bytes(body, 64 * 1024 * 1024).await.unwrap_or_default();
-    http_passthrough(ctx, Provider::Antigravity, parts.method, target, parts.headers, bytes).await
+    http_passthrough(
+        ctx,
+        Provider::Antigravity,
+        parts.method,
+        target,
+        parts.headers,
+        bytes,
+    )
+    .await
 }
 
 async fn http_passthrough(
@@ -168,16 +186,20 @@ async fn http_passthrough(
 ) -> Response {
     let started = Instant::now();
     let start_ms = Utc::now().timestamp_millis();
+    ctx.shared.record_proxy_hit(&target_url).await;
 
     // Extract only non-secret model/thread hints from outgoing JSON body.
     let (req_model, req_thread_id, req_turn_id) = extract_request_hints(&req_body);
 
-    let req_method = reqwest::Method::from_bytes(method.as_str().as_bytes())
-        .unwrap_or(reqwest::Method::POST);
+    let req_method =
+        reqwest::Method::from_bytes(method.as_str().as_bytes()).unwrap_or(reqwest::Method::POST);
     let mut builder = ctx.client.request(req_method, &target_url);
     for (k, v) in &req_headers {
         let name = k.as_str().to_ascii_lowercase();
-        if matches!(name.as_str(), "host" | "content-length" | "connection" | "accept-encoding") {
+        if matches!(
+            name.as_str(),
+            "host" | "content-length" | "connection" | "accept-encoding"
+        ) {
             continue;
         }
         builder = builder.header(k.as_str(), v.as_bytes());
@@ -198,7 +220,10 @@ async fn http_passthrough(
         if let Ok(s) = v.to_str() {
             raw_header_pairs.push((name.clone(), s.to_string()));
         }
-        if matches!(name.as_str(), "transfer-encoding" | "content-length" | "connection") {
+        if matches!(
+            name.as_str(),
+            "transfer-encoding" | "content-length" | "connection"
+        ) {
             continue;
         }
         if let (Ok(hn), Ok(hv)) = (
@@ -262,7 +287,8 @@ async fn http_passthrough(
         }
         drop(tx);
 
-        if !is_sse && !small_json_buf.is_empty()
+        if !is_sse
+            && !small_json_buf.is_empty()
             && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&small_json_buf)
         {
             acc.observe_json_frame(&v);
@@ -315,7 +341,7 @@ async fn ws_passthrough(
     req_headers: HeaderMap,
     client_ws: WebSocket,
 ) {
-    let mut req = match target_url.into_client_request() {
+    let mut req = match target_url.clone().into_client_request() {
         Ok(r) => r,
         Err(_) => return,
     };
@@ -347,16 +373,18 @@ async fn ws_passthrough(
             return;
         }
     };
-    let upgrade_headers: BTreeMap<String, String> = sanitize_headers(
-        upgrade_resp
-            .headers()
-            .iter()
-            .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str().to_string(), s.to_string()))),
-    );
+    let upgrade_headers: BTreeMap<String, String> =
+        sanitize_headers(upgrade_resp.headers().iter().filter_map(|(k, v)| {
+            v.to_str()
+                .ok()
+                .map(|s| (k.as_str().to_string(), s.to_string()))
+        }));
 
     let (mut client_tx, mut client_rx) = client_ws.split();
     let (mut up_tx, mut up_rx) = upstream_ws.split();
     let shared = ctx.shared.clone();
+    shared.record_proxy_hit(&target_url).await;
+    shared.change_active_ws(1).await;
 
     let c2u = tokio::spawn(async move {
         while let Some(Ok(msg)) = client_rx.next().await {
@@ -393,7 +421,10 @@ async fn ws_passthrough(
                         }
                         acc.observe_json_frame(&v);
                         let ev_type = v.get("type").and_then(|x| x.as_str()).unwrap_or("");
-                        if matches!(ev_type, "response.completed" | "response.failed" | "response.incomplete") {
+                        if matches!(
+                            ev_type,
+                            "response.completed" | "response.failed" | "response.incomplete"
+                        ) {
                             let total_ms = turn_started.elapsed().as_secs_f64() * 1000.0;
                             let payload = WireIngestPayload {
                                 provider: provider.slug().into(),
@@ -443,6 +474,7 @@ async fn ws_passthrough(
     });
 
     let _ = tokio::join!(c2u, u2c);
+    ctx.shared.change_active_ws(-1).await;
 }
 
 fn extract_request_hints(body: &[u8]) -> (Option<String>, Option<String>, Option<String>) {

@@ -44,6 +44,7 @@ fun ThreadBellScreen() {
     var tab by remember { mutableIntStateOf(0) }
     var output by remember { mutableStateOf<JSONObject?>(null) }
     var selectedThread by remember { mutableStateOf<JSONObject?>(null) }
+    var filterProv by remember { mutableStateOf("all") }
     var host by remember { mutableStateOf(TrackerClient.hostUrl(ctx)) }
     var token by remember { mutableStateOf(TrackerClient.token(ctx)) }
     var status by remember { mutableStateOf("Tap Sync to connect to desktop host") }
@@ -89,8 +90,14 @@ fun ThreadBellScreen() {
                 0 -> {
                     val threads = output?.optJSONArray("threads")?.let { arr ->
                         List(arr.length()) { arr.getJSONObject(it) }
-                    }.orEmpty()
+                    }.orEmpty().filter { filterProv == "all" || it.optString("provider") == filterProv }
                     Text(status, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("all" to "All", "codex" to "Codex", "claude" to "Claude", "antigravity" to "AGY").forEach { (k, lbl) ->
+                            FilterChip(selected = filterProv == k, onClick = { filterProv = k }, label = { Text(lbl) })
+                        }
+                    }
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(threads) { t ->
@@ -99,6 +106,9 @@ fun ThreadBellScreen() {
                                     Text("${t.optString("provider").uppercase()} · ${t.optString("verdict", t.optString("phase"))}",
                                         color = if (t.optString("phase") == "stuck") Color(0xFFB42318) else MaterialTheme.colorScheme.primary)
                                     Text(t.optString("model", t.optString("provider")), style = MaterialTheme.typography.titleMedium)
+                                    t.optJSONObject("stuck_diagnosis")?.let { diag ->
+                                        Text(diag.optString("summary"), style = MaterialTheme.typography.bodySmall, color = Color(0xFF925C00))
+                                    }
                                     Text(t.optString("title"), maxLines = 1)
                                     Text(t.optString("short_id"), fontFamily = FontFamily.Monospace)
                                 }

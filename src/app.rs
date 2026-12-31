@@ -42,13 +42,22 @@ pub fn run_check_cli() -> Result<(), String> {
     println!("Thread Bell check — host: {}", snap.host);
     println!("Tracked threads: {}", snap.threads.len());
     for provider in Provider::ALL {
-        let count = snap.threads.iter().filter(|t| t.provider == provider).count();
+        let count = snap
+            .threads
+            .iter()
+            .filter(|t| t.provider == provider)
+            .count();
         let active = snap
             .threads
             .iter()
             .filter(|t| t.provider == provider && t.is_active)
             .count();
-        println!("  {:12} total={:<3} active={}", provider.name(), count, active);
+        println!(
+            "  {:12} total={:<3} active={}",
+            provider.name(),
+            count,
+            active
+        );
     }
     println!("\nMost recent threads:");
     for t in snap.threads.iter().take(12) {
@@ -67,10 +76,17 @@ pub fn run_check_cli() -> Result<(), String> {
     Ok(())
 }
 
-pub fn run_headless(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> Result<(), String> {
+pub fn run_headless(
+    dir: PathBuf,
+    port: u16,
+    observer_port: u16,
+    bind_lan: bool,
+) -> Result<(), String> {
     let cfg = store::load(&dir);
     let mut state = TrackerState::new(platform::hostname());
     state.settings = cfg.settings.clone();
+    state.watched_threads = cfg.watched_threads.iter().cloned().collect();
+    state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
     let shared = AppShared::new(state, dir, cfg, port, observer_port);
 
@@ -108,6 +124,8 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
     let cfg = store::load(&dir);
     let mut initial_state = TrackerState::new(platform::hostname());
     initial_state.settings = cfg.settings.clone();
+    initial_state.watched_threads = cfg.watched_threads.iter().cloned().collect();
+    initial_state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
     let shared = AppShared::new(initial_state, dir.clone(), cfg.clone(), port, observer_port);
 
@@ -197,7 +215,8 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
                                 st.observer.mode = ObserverMode::WireAndLocal;
                                 st.observer.duration_minutes = Some(mins);
                                 st.observer.started_at = Some(now);
-                                st.observer.expires_at = Some(now + ChronoDuration::minutes(mins as i64));
+                                st.observer.expires_at =
+                                    Some(now + ChronoDuration::minutes(mins as i64));
                                 st.observer.proxy_url = Some(s.observer_url());
                             }
                             s.broadcast_snapshot().await;
@@ -228,11 +247,14 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
                         let wanted = t.login.is_checked();
                         if let Err(err) = platform::set_start_at_login(wanted) {
                             t.login.set_checked(!wanted);
-                            let _ = platform::show(messages::problem("Could not change start at login", err));
+                            let _ = platform::show(messages::problem(
+                                "Could not change start at login",
+                                err,
+                            ));
                         }
                     }
-                    "sound" | "alert_stuck" | "alert_rl" | "alert_done"
-                    | "prov_codex" | "prov_claude" | "prov_antigravity" => {
+                    "sound" | "alert_stuck" | "alert_rl" | "alert_done" | "prov_codex"
+                    | "prov_claude" | "prov_antigravity" => {
                         let s = shared.clone();
                         let dir_c = dir.clone();
                         let sound = t.sound.is_checked();
@@ -271,7 +293,10 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
 
 async fn poll_loop(
     shared: AppShared,
-    tray_cb: Option<(tao::event_loop::EventLoopProxy<UiMsg>, Arc<std::sync::Mutex<TrayStatusSnapshot>>)>,
+    tray_cb: Option<(
+        tao::event_loop::EventLoopProxy<UiMsg>,
+        Arc<std::sync::Mutex<TrayStatusSnapshot>>,
+    )>,
 ) {
     let mut collectors = Collectors::new();
     let mut first_tick = true;
@@ -361,20 +386,58 @@ struct Tray {
 }
 
 impl Tray {
-    fn new(settings: &thread_bell_core::model::AlertSettings) -> Result<Self, Box<dyn std::error::Error>> {
+    fn new(
+        settings: &thread_bell_core::model::AlertSettings,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let provider_rows: Vec<(Provider, MenuItem)> = Provider::ALL
             .into_iter()
-            .map(|p| (p, MenuItem::with_id(format!("row_{}", p.slug()), p.name(), false, None)))
+            .map(|p| {
+                (
+                    p,
+                    MenuItem::with_id(format!("row_{}", p.slug()), p.name(), false, None),
+                )
+            })
             .collect();
         let obs_status = MenuItem::with_id("obs_status", "Observer off", false, None);
         let prov_codex = CheckMenuItem::with_id("prov_codex", "Codex", true, settings.codex, None);
-        let prov_claude = CheckMenuItem::with_id("prov_claude", "Claude Code", true, settings.claude, None);
-        let prov_antigravity = CheckMenuItem::with_id("prov_antigravity", "Antigravity", true, settings.antigravity, None);
-        let alert_stuck = CheckMenuItem::with_id("alert_stuck", "Stuck alerts", true, settings.alert_on_stuck, None);
-        let alert_rl = CheckMenuItem::with_id("alert_rl", "Rate limits & errors", true, settings.alert_on_rate_limit, None);
-        let alert_done = CheckMenuItem::with_id("alert_done", "Long turn completions", true, settings.alert_on_complete, None);
+        let prov_claude =
+            CheckMenuItem::with_id("prov_claude", "Claude Code", true, settings.claude, None);
+        let prov_antigravity = CheckMenuItem::with_id(
+            "prov_antigravity",
+            "Antigravity",
+            true,
+            settings.antigravity,
+            None,
+        );
+        let alert_stuck = CheckMenuItem::with_id(
+            "alert_stuck",
+            "Stuck alerts",
+            true,
+            settings.alert_on_stuck,
+            None,
+        );
+        let alert_rl = CheckMenuItem::with_id(
+            "alert_rl",
+            "Rate limits & errors",
+            true,
+            settings.alert_on_rate_limit,
+            None,
+        );
+        let alert_done = CheckMenuItem::with_id(
+            "alert_done",
+            "Long turn completions",
+            true,
+            settings.alert_on_complete,
+            None,
+        );
         let sound = CheckMenuItem::with_id("sound", "Play a sound", true, settings.sound, None);
-        let login = CheckMenuItem::with_id("login", "Start at login", true, platform::starts_at_login(), None);
+        let login = CheckMenuItem::with_id(
+            "login",
+            "Start at login",
+            true,
+            platform::starts_at_login(),
+            None,
+        );
 
         let notify_menu = Submenu::new("Notify me about", true);
         notify_menu.append_items(&[

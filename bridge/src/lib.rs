@@ -7,7 +7,9 @@ use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString, c_char};
 use thread_bell_core::messages;
-use thread_bell_core::model::{AlertEvent, AlertSettings, ObserverState, ThreadSummary, TrackerSnapshot, TrackerState};
+use thread_bell_core::model::{
+    AlertEvent, AlertSettings, ObserverState, ThreadSummary, TrackerSnapshot, TrackerState,
+};
 
 #[derive(Deserialize)]
 struct Input {
@@ -136,7 +138,11 @@ mod tests {
     #[test]
     fn ffi_first_run_silent_then_stuck_alert_once() {
         let now = 1_798_700_000i64;
-        let mut t = ThreadSummary::new(Provider::Codex, "tid-1".into(), DateTime::from_timestamp(now - 250, 0).unwrap());
+        let mut t = ThreadSummary::new(
+            Provider::Codex,
+            "tid-1".into(),
+            DateTime::from_timestamp(now - 250, 0).unwrap(),
+        );
         t.is_active = true;
         t.active_turn_id = Some("turn-1".into());
         t.base_phase = Some(ThreadPhase::Thinking);
@@ -148,7 +154,8 @@ mod tests {
             "threads": [t],
             "alerts": []
         });
-        let first = call(&json!({ "state": null, "settings": {}, "snapshot": snap, "now": now })).unwrap();
+        let first =
+            call(&json!({ "state": null, "settings": {}, "snapshot": snap, "now": now })).unwrap();
         assert!(first["notification"].is_null());
 
         let mut t2 = t.clone();
@@ -160,7 +167,10 @@ mod tests {
             "threads": [t2],
             "alerts": []
         });
-        let second = call(&json!({ "state": first["state"], "settings": {}, "snapshot": snap2, "now": now + 10 })).unwrap();
+        let second = call(
+            &json!({ "state": first["state"], "settings": {}, "snapshot": snap2, "now": now + 10 }),
+        )
+        .unwrap();
         assert_eq!(second["notification"]["title"], "Codex may be stuck");
 
         let third = call(&json!({ "state": second["state"], "settings": {}, "snapshot": snap2, "now": now + 20 })).unwrap();

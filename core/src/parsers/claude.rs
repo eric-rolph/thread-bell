@@ -70,14 +70,23 @@ pub fn parse_claude_session_file(raw: &str) -> Option<ClaudeSessionInfo> {
             .unwrap_or("idle")
             .to_string(),
         version: v.get("version").and_then(Value::as_str).map(str::to_string),
-        entrypoint: v.get("entrypoint").and_then(Value::as_str).map(str::to_string),
-        started_at: v.get("startedAt").and_then(Value::as_i64).and_then(from_unix_millis),
+        entrypoint: v
+            .get("entrypoint")
+            .and_then(Value::as_str)
+            .map(str::to_string),
+        started_at: v
+            .get("startedAt")
+            .and_then(Value::as_i64)
+            .and_then(from_unix_millis),
         updated_at: v
             .get("statusUpdatedAt")
             .or_else(|| v.get("updatedAt"))
             .and_then(Value::as_i64)
             .and_then(from_unix_millis),
-        prompted_at: v.get("promptedAt").and_then(Value::as_i64).and_then(from_unix_millis),
+        prompted_at: v
+            .get("promptedAt")
+            .and_then(Value::as_i64)
+            .and_then(from_unix_millis),
     })
 }
 
@@ -115,11 +124,18 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 .and_then(Value::as_str)
                 .unwrap_or("anthropic")
                 .to_string(),
-            credential: v.get("credential").and_then(Value::as_str).map(str::to_string),
+            credential: v
+                .get("credential")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             timestamp,
         }),
         "api-request" => {
-            let id = v.get("id").and_then(Value::as_str).unwrap_or("req").to_string();
+            let id = v
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or("req")
+                .to_string();
             let params = v.get("params");
             let model = params
                 .and_then(|p| p.get("model"))
@@ -135,7 +151,10 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                         .collect()
                 })
                 .unwrap_or_default();
-            let query_source = v.get("querySource").and_then(Value::as_str).map(str::to_string);
+            let query_source = v
+                .get("querySource")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             Some(ClaudeEvent::ApiRequest {
                 session_id,
                 request_id: id,
@@ -147,7 +166,10 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
         }
         "call-started" => Some(ClaudeEvent::ToolStarted {
             session_id,
-            tool_use_id: v.get("toolUseId").and_then(Value::as_str).map(str::to_string),
+            tool_use_id: v
+                .get("toolUseId")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             tool_name: v
                 .get("name")
                 .and_then(Value::as_str)
@@ -163,19 +185,26 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 .and_then(Value::as_str)
                 .map(str::to_string)
                 .or_else(|| resp_model.clone());
-            let req_id = v.get("requestId").and_then(Value::as_str).map(str::to_string);
+            let req_id = v
+                .get("requestId")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             let resp_id = msg.get("id").and_then(Value::as_str).map(str::to_string);
             let stop_reason = msg.get("stop_reason").and_then(Value::as_str);
             let usage_obj = msg.get("usage");
 
-            let input_tokens = usage_obj.and_then(|u| u.get("input_tokens")).and_then(Value::as_u64);
+            let input_tokens = usage_obj
+                .and_then(|u| u.get("input_tokens"))
+                .and_then(Value::as_u64);
             let cache_read = usage_obj
                 .and_then(|u| u.get("cache_read_input_tokens"))
                 .and_then(Value::as_u64);
             let cache_write = usage_obj
                 .and_then(|u| u.get("cache_creation_input_tokens"))
                 .and_then(Value::as_u64);
-            let output_tokens = usage_obj.and_then(|u| u.get("output_tokens")).and_then(Value::as_u64);
+            let output_tokens = usage_obj
+                .and_then(|u| u.get("output_tokens"))
+                .and_then(Value::as_u64);
             let thinking_tokens = usage_obj
                 .and_then(|u| u.get("output_tokens_details"))
                 .and_then(|d| d.get("thinking_tokens"))
@@ -209,7 +238,9 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
             let inference_geo = usage_obj
                 .and_then(|u| u.get("inference_geo"))
                 .and_then(Value::as_str);
-            let speed = usage_obj.and_then(|u| u.get("speed")).and_then(Value::as_str);
+            let speed = usage_obj
+                .and_then(|u| u.get("speed"))
+                .and_then(Value::as_str);
             let effort = v
                 .get("perTurnEffort")
                 .or_else(|| v.get("effort"))
@@ -219,7 +250,9 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
             let stop_details = msg.get("stop_details").filter(|x| !x.is_null());
             let diagnostics = msg.get("diagnostics").filter(|x| !x.is_null());
             let ctx_mgmt = msg.get("context_management").filter(|x| !x.is_null());
-            let fallback_credit = usage_obj.and_then(|u| u.get("fallback_credit")).filter(|x| !x.is_null());
+            let fallback_credit = usage_obj
+                .and_then(|u| u.get("fallback_credit"))
+                .filter(|x| !x.is_null());
             let eph_5m = usage_obj
                 .and_then(|u| u.get("cache_creation"))
                 .and_then(|c| c.get("ephemeral_5m_input_tokens"))
@@ -241,10 +274,22 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 rows.push(MetadataRow::new("stop_reason", sr, "string", None, "state"));
             }
             if let Some(st) = service_tier {
-                rows.push(MetadataRow::new("service_tier", st, "string", None, "routing"));
+                rows.push(MetadataRow::new(
+                    "service_tier",
+                    st,
+                    "string",
+                    None,
+                    "routing",
+                ));
             }
             if let Some(geo) = inference_geo {
-                rows.push(MetadataRow::new("inference_geo", geo, "string", None, "routing"));
+                rows.push(MetadataRow::new(
+                    "inference_geo",
+                    geo,
+                    "string",
+                    None,
+                    "routing",
+                ));
             }
             if let Some(sp) = speed {
                 rows.push(MetadataRow::new("speed", sp, "string", None, "routing"));
@@ -253,28 +298,76 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 rows.push(MetadataRow::new("effort", ef, "string", None, "model"));
             }
             if let Some(ad) = advisor {
-                rows.push(MetadataRow::new("advisorModel", ad, "string", None, "model"));
+                rows.push(MetadataRow::new(
+                    "advisorModel",
+                    ad,
+                    "string",
+                    None,
+                    "model",
+                ));
             }
             if let Some(sc) = server_classifier {
-                rows.push(MetadataRow::new("serverClassifierRequest", sc, "id", None, "routing"));
+                rows.push(MetadataRow::new(
+                    "serverClassifierRequest",
+                    sc,
+                    "id",
+                    None,
+                    "routing",
+                ));
             }
             if let Some(fc) = fallback_credit {
-                rows.push(MetadataRow::new("usage.fallback_credit", fc.to_string(), "string", None, "routing"));
+                rows.push(MetadataRow::new(
+                    "usage.fallback_credit",
+                    fc.to_string(),
+                    "string",
+                    None,
+                    "routing",
+                ));
             }
             if let Some(sd) = stop_details {
-                rows.push(MetadataRow::new("stop_details", redact_secrets(&sd.to_string()), "json", None, "state"));
+                rows.push(MetadataRow::new(
+                    "stop_details",
+                    redact_secrets(&sd.to_string()),
+                    "json",
+                    None,
+                    "state",
+                ));
             }
             if let Some(dg) = diagnostics {
-                rows.push(MetadataRow::new("diagnostics", redact_secrets(&dg.to_string()), "json", None, "meta"));
+                rows.push(MetadataRow::new(
+                    "diagnostics",
+                    redact_secrets(&dg.to_string()),
+                    "json",
+                    None,
+                    "meta",
+                ));
             }
             if let Some(cm) = ctx_mgmt {
-                rows.push(MetadataRow::new("context_management", redact_secrets(&cm.to_string()), "json", None, "cache"));
+                rows.push(MetadataRow::new(
+                    "context_management",
+                    redact_secrets(&cm.to_string()),
+                    "json",
+                    None,
+                    "cache",
+                ));
             }
             if let Some(v5) = eph_5m.filter(|n| *n > 0) {
-                rows.push(MetadataRow::new("cache_creation.ephemeral_5m", v5.to_string(), "number", None, "cache"));
+                rows.push(MetadataRow::new(
+                    "cache_creation.ephemeral_5m",
+                    v5.to_string(),
+                    "number",
+                    None,
+                    "cache",
+                ));
             }
             if let Some(v1) = eph_1h.filter(|n| *n > 0) {
-                rows.push(MetadataRow::new("cache_creation.ephemeral_1h", v1.to_string(), "number", None, "cache"));
+                rows.push(MetadataRow::new(
+                    "cache_creation.ephemeral_1h",
+                    v1.to_string(),
+                    "number",
+                    None,
+                    "cache",
+                ));
             }
             if let Some(ms) = tool_stream_ms {
                 rows.push(MetadataRow::new(
@@ -286,7 +379,13 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 ));
             }
             if let Some(i) = input_tokens {
-                rows.push(MetadataRow::new("usage.input_tokens", i.to_string(), "number", None, "usage"));
+                rows.push(MetadataRow::new(
+                    "usage.input_tokens",
+                    i.to_string(),
+                    "number",
+                    None,
+                    "usage",
+                ));
             }
             if let Some(c) = cache_read {
                 rows.push(MetadataRow::new(
@@ -307,13 +406,31 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 ));
             }
             if let Some(o) = output_tokens {
-                rows.push(MetadataRow::new("usage.output_tokens", o.to_string(), "number", None, "usage"));
+                rows.push(MetadataRow::new(
+                    "usage.output_tokens",
+                    o.to_string(),
+                    "number",
+                    None,
+                    "usage",
+                ));
             }
             if let Some(th) = thinking_tokens {
-                rows.push(MetadataRow::new("usage.thinking_tokens", th.to_string(), "number", None, "usage"));
+                rows.push(MetadataRow::new(
+                    "usage.thinking_tokens",
+                    th.to_string(),
+                    "number",
+                    None,
+                    "usage",
+                ));
             }
             if let Some(pct) = usage.cache_hit_pct() {
-                rows.push(MetadataRow::new("cache_hit_pct", format!("{pct:.1}%"), "percent", None, "cache"));
+                rows.push(MetadataRow::new(
+                    "cache_hit_pct",
+                    format!("{pct:.1}%"),
+                    "percent",
+                    None,
+                    "cache",
+                ));
             }
             if let Some(rid) = &req_id {
                 rows.push(MetadataRow::new("requestId", rid, "id", None, "id"));
@@ -378,6 +495,8 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 headers: BTreeMap::new(),
                 rows,
                 anomalies,
+                diff: None,
+                cost: None,
                 sanitized_json,
             })))
         }
@@ -390,7 +509,9 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 Some(ClaudeEvent::Signal {
                     session_id,
                     kind: AlertKind::RateLimited,
-                    detail: redact_secrets(&format!("Claude system event: {subtype} {stop_reason}")),
+                    detail: redact_secrets(&format!(
+                        "Claude system event: {subtype} {stop_reason}"
+                    )),
                     timestamp,
                 })
             } else if level == "error" || combined.contains("api_error") {

@@ -8,92 +8,37 @@
 <title>Thread Bell — Response metadata</title>
 <style>
   :root {
-    --bg: #f6f8f7;
-    --surface: #ffffff;
-    --surface-soft: #f1f5f3;
-    --surface-hover: #edf2f0;
-    --border: #dde4e0;
-    --border-strong: #c4d0ca;
-    --text: #10201a;
-    --muted: #4f625a;
-    --subtle: #6b7d76;
-    --accent: #0e6f56;
-    --accent-hover: #0a5844;
-    --accent-bg: #e9f6f1;
-    --accent-border: #1b8a6c;
-    --warn-bg: #fef6e4;
-    --warn-fg: #925c00;
-    --warn-border: #edd087;
-    --danger-bg: #fdeceb;
-    --danger-fg: #b42318;
-    --danger-border: #f3beb9;
-    --sky-bg: #e8f3fe;
-    --sky-fg: #0b5ca8;
-    --indigo-bg: #eceeff;
-    --indigo-fg: #3b49b8;
+    --bg: #f6f8f7; --surface: #ffffff; --surface-soft: #f1f5f3; --surface-hover: #edf2f0;
+    --border: #dde4e0; --border-strong: #c4d0ca; --text: #10201a; --muted: #4f625a; --subtle: #6b7d76;
+    --accent: #0e6f56; --accent-hover: #0a5844; --accent-bg: #e9f6f1; --accent-border: #1b8a6c;
+    --warn-bg: #fef6e4; --warn-fg: #925c00; --warn-border: #edd087;
+    --danger-bg: #fdeceb; --danger-fg: #b42318; --danger-border: #f3beb9;
+    --sky-bg: #e8f3fe; --sky-fg: #0b5ca8; --indigo-bg: #eceeff; --indigo-fg: #3b49b8;
     --json-bg: #f8fbf9;
     --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
   }
   [data-theme="dark"] {
-    --bg: #0c1310;
-    --surface: #121c18;
-    --surface-soft: #182520;
-    --surface-hover: #1e2e28;
-    --border: #253630;
-    --border-strong: #324a41;
-    --text: #e6f0ec;
-    --muted: #9eb3aa;
-    --subtle: #789087;
-    --accent: #22b086;
-    --accent-hover: #1c9470;
-    --accent-bg: #112d25;
-    --accent-border: #22b086;
-    --warn-bg: #33270d;
-    --warn-fg: #f5c156;
-    --warn-border: #664c15;
-    --danger-bg: #361515;
-    --danger-fg: #f98e86;
-    --danger-border: #6e2824;
-    --sky-bg: #11263d;
-    --sky-fg: #76b9f7;
-    --indigo-bg: #1d2040;
-    --indigo-fg: #a1abff;
+    --bg: #0c1310; --surface: #121c18; --surface-soft: #182520; --surface-hover: #1e2e28;
+    --border: #253630; --border-strong: #324a41; --text: #e6f0ec; --muted: #9eb3aa; --subtle: #789087;
+    --accent: #22b086; --accent-hover: #1c9470; --accent-bg: #112d25; --accent-border: #22b086;
+    --warn-bg: #33270d; --warn-fg: #f5c156; --warn-border: #664c15;
+    --danger-bg: #361515; --danger-fg: #f98e86; --danger-border: #6e2824;
+    --sky-bg: #11263d; --sky-fg: #76b9f7; --indigo-bg: #1d2040; --indigo-fg: #a1abff;
     --json-bg: #0e1714;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font-family: var(--sans); font-size: 14px; line-height: 1.45;
-    -webkit-font-smoothing: antialiased;
-    transition: background 0.15s, color 0.15s;
-  }
-  .wrap { max-width: 1180px; margin: 0 auto; padding: 18px 20px 56px; }
-  .eyebrow-row {
-    display: flex; justify-content: space-between; align-items: center;
-    gap: 12px; flex-wrap: wrap;
-    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
-    font-weight: 700; color: var(--accent); margin-bottom: 6px;
-  }
-  .eyebrow-right {
-    display: flex; align-items: center; gap: 10px;
-    color: var(--subtle); font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 12px;
-  }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; transition: background 0.15s, color 0.15s; }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 18px 20px 56px; }
+  .eyebrow-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
+  .eyebrow-right { display: flex; align-items: center; gap: 10px; color: var(--subtle); font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 12px; }
   .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; display: inline-block; }
   .conn-dot.off { background: #dc2626; }
-  .title-row {
-    display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap;
-    margin-bottom: 14px;
-  }
+  .title-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   h1 { margin: 0; font-size: 32px; letter-spacing: -0.025em; font-weight: 800; line-height: 1.1; }
   .subtitle { color: var(--muted); margin-top: 5px; font-size: 13.5px; }
   .toolbar-btns { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
-  .btn {
-    display: inline-flex; align-items: center; gap: 6px;
-    border: 1px solid var(--border); background: var(--surface); color: var(--text);
-    padding: 7px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600;
-    cursor: pointer; transition: background 0.12s, border-color 0.12s;
-  }
+  .btn { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: 7px 11px; border-radius: 9px; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background 0.12s, border-color 0.12s; }
   .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
   .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
@@ -102,83 +47,42 @@
   .btn-icon { padding: 7px 9px; font-size: 13px; }
   .btn.active-toggle { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); }
 
-  /* KPI Strip */
-  .kpi-strip {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 10px; margin-bottom: 14px;
-  }
-  .kpi {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-    padding: 11px 14px; display: flex; flex-direction: column; gap: 2px;
-  }
+  .kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 9px; margin-bottom: 14px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; display: flex; flex-direction: column; gap: 2px; }
   .kpi.alert { border-color: var(--danger-border); background: var(--danger-bg); }
-  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); font-weight: 700; }
-  .kpi-val { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); font-weight: 700; }
+  .kpi-val { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .kpi.alert .kpi-val, .kpi.alert .kpi-label { color: var(--danger-fg); }
 
-  .card {
-    background: var(--surface); border: 1px solid var(--border);
-    border-radius: 14px; padding: 16px 18px; margin-bottom: 14px;
-  }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 15px 18px; margin-bottom: 14px; }
   .observer-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
   .obs-status { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14.5px; }
   .obs-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--subtle); }
   .obs-dot.on { background: #10b981; box-shadow: 0 0 0 4px rgba(16,185,129,0.22); }
-  .obs-meta { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .obs-meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
   .obs-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  select, input[type="text"], input[type="number"], input[type="url"], input[type="search"] {
-    border: 1px solid var(--border-strong); border-radius: 8px;
-    padding: 6px 10px; font-size: 12.5px; background: var(--surface); color: var(--text);
-    font-family: var(--sans);
-  }
-  .obs-note { margin-top: 8px; color: var(--muted); font-size: 12.5px; }
+  select, input[type="text"], input[type="number"], input[type="url"], input[type="search"] { border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; background: var(--surface); color: var(--text); font-family: var(--sans); }
+  .obs-note { margin-top: 8px; color: var(--muted); font-size: 12px; }
   .obs-env { margin-top: 10px; background: var(--surface-soft); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: none; }
   .obs-env.open { display: block; }
-  .obs-env pre {
-    margin: 5px 0 10px; background: var(--json-bg); border: 1px solid var(--border);
-    padding: 8px 10px; border-radius: 7px; font-family: var(--mono); font-size: 11.5px;
-    overflow-x: auto; white-space: pre-wrap;
-  }
+  .obs-env pre { margin: 5px 0 10px; background: var(--json-bg); border: 1px solid var(--border); padding: 8px 10px; border-radius: 7px; font-family: var(--mono); font-size: 11.5px; overflow-x: auto; white-space: pre-wrap; }
 
-  .alert-banner {
-    display: none; background: var(--danger-bg); border: 1px solid var(--danger-border);
-    color: var(--danger-fg); border-radius: 12px; padding: 11px 16px;
-    margin-bottom: 14px; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  }
+  .alert-banner { display: none; background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-fg); border-radius: 12px; padding: 11px 16px; margin-bottom: 14px; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .alert-banner.show { display: flex; }
 
-  /* Controls row */
-  .controls-row {
-    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin-bottom: 12px;
-  }
+  .controls-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
   .filter-bar { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 5px 11px; border-radius: 999px;
-    background: var(--surface); border: 1px solid var(--border);
-    color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer;
-  }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
   .chip.active { background: var(--accent-bg); border-color: var(--accent-border); color: var(--accent); }
   .search-wrap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .search-input { width: 220px; }
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--surface); }
-  .seg button {
-    border: none; background: transparent; color: var(--muted);
-    padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
-  }
+  .seg button { border: none; background: transparent; color: var(--muted); padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
   .seg button.active { background: var(--accent); color: #fff; }
 
-  /* Thread Grid */
-  .thread-grid {
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
-    gap: 9px; margin-bottom: 14px;
-  }
-  .t-card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-    padding: 11px 13px; cursor: pointer; text-align: left; width: 100%;
-    transition: border-color 0.12s, background 0.12s;
-  }
+  .thread-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(238px, 1fr)); gap: 9px; margin-bottom: 14px; }
+  .t-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px; cursor: pointer; text-align: left; width: 100%; transition: border-color 0.12s, background 0.12s; }
   .t-card:hover { border-color: var(--border-strong); background: var(--surface-hover); }
   .t-card.selected { background: var(--accent-bg); border: 1.5px solid var(--accent-border); }
   .t-card.stuck { border-color: var(--danger-border); background: var(--danger-bg); }
@@ -192,10 +96,7 @@
   .ctx-fill.warn { background: #d97706; }
   .ctx-fill.high { background: #dc2626; }
 
-  .pill {
-    display: inline-flex; align-items: center; gap: 4px;
-    padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap;
-  }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
   .pill-ok { background: var(--accent-bg); color: var(--accent); }
   .pill-think { background: var(--sky-bg); color: var(--sky-fg); }
   .pill-tool { background: var(--indigo-bg); color: var(--indigo-fg); }
@@ -203,61 +104,50 @@
   .pill-stuck { background: var(--danger-bg); color: var(--danger-fg); }
   .pill-prov { background: var(--surface-soft); color: var(--muted); font-weight: 600; font-size: 10px; padding: 1px 6px; }
   .pill-anom { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-border); font-size: 10.5px; }
+  .pill-diff { background: var(--sky-bg); color: var(--sky-fg); font-family: var(--mono); font-size: 10.5px; font-weight: 600; }
 
-  /* Verdict + Diagnostics */
-  .verdict-card {
-    border-radius: 13px; padding: 13px 16px; margin-bottom: 12px;
-    border: 1px solid var(--border); background: var(--surface);
-  }
+  .verdict-card { border-radius: 13px; padding: 13px 16px; margin-bottom: 12px; border: 1px solid var(--border); background: var(--surface); }
   .verdict-card.healthy { border-color: var(--accent-border); background: var(--accent-bg); }
   .verdict-card.tool { border-color: #6366f1; background: var(--indigo-bg); }
   .verdict-card.warn { border-color: var(--warn-border); background: var(--warn-bg); }
   .verdict-card.stuck, .verdict-card.error { border-color: var(--danger-border); background: var(--danger-bg); }
   .verdict-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
   .verdict-title { font-weight: 800; font-size: 13.5px; letter-spacing: 0.02em; }
+  .verdict-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .verdict-track { position: relative; height: 7px; border-radius: 99px; background: rgba(128,128,128,0.18); overflow: visible; margin: 6px 0 4px; }
   .verdict-fill { height: 100%; border-radius: 99px; background: var(--accent); transition: width 0.3s; }
   .verdict-card.warn .verdict-fill { background: #d97706; }
   .verdict-card.stuck .verdict-fill, .verdict-card.error .verdict-fill { background: #dc2626; }
   .verdict-card.tool .verdict-fill { background: #4f46e5; }
   .verdict-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: 0.45; }
+  .diag-banner { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.45); font-size: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  [data-theme="dark"] .diag-banner { background: rgba(0,0,0,0.28); }
 
-  .diag-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 10px; margin-bottom: 14px;
-  }
-  .diag-card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px;
-  }
-  .diag-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between; }
+  .diag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .diag-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .diag-title { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--subtle); font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 6px; }
   .tok-stack { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--surface-soft); margin: 8px 0 6px; }
-  .tok-cached { background: #0e6f56; }
-  .tok-input { background: #3b82f6; }
-  .tok-output { background: #8b5cf6; }
-  .tok-reason { background: #f59e0b; }
+  .tok-cached { background: #0e6f56; } .tok-input { background: #3b82f6; } .tok-output { background: #8b5cf6; } .tok-reason { background: #f59e0b; }
   .tok-legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
   .tok-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
 
-  .thread-banner {
-    display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin-bottom: 12px; padding: 2px; font-size: 12.5px; color: var(--muted);
-  }
+  .thread-banner { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding: 2px; font-size: 12.5px; color: var(--muted); }
   .thread-banner code { font-family: var(--mono); color: var(--text); background: var(--surface); border: 1px solid var(--border); padding: 2px 7px; border-radius: 6px; font-size: 11.5px; }
   .subagent-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
 
   .section-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; flex-wrap: wrap; }
   h2 { margin: 0; font-size: 18px; letter-spacing: -0.01em; }
 
-  /* Response Cards */
   .resp-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; margin-bottom: 12px; overflow: hidden; }
   .resp-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 17px; cursor: pointer; user-select: none; border-bottom: 1px solid transparent; }
   .resp-card.open .resp-head { border-bottom-color: var(--border); }
-  .resp-head-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .resp-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .resp-time { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .resp-model { font-size: 14px; font-weight: 700; color: var(--text); }
   .resp-body { display: none; padding: 0 17px 14px; }
   .resp-card.open .resp-body { display: block; }
   .anom-row { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 0 2px; }
+  .diff-box { margin-top: 8px; padding: 8px 11px; border-radius: 8px; background: var(--sky-bg); color: var(--sky-fg); font-family: var(--mono); font-size: 11.5px; }
   table.kv { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   table.kv td { padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
   table.kv tr:last-child td { border-bottom: none; }
@@ -270,21 +160,16 @@
   details.raw-json summary { padding: 9px 13px; cursor: pointer; font-weight: 600; font-size: 12.5px; display: flex; justify-content: space-between; align-items: center; list-style: none; }
   details.raw-json pre { margin: 0; padding: 12px 14px; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 11.5px; overflow-x: auto; background: var(--json-bg); border-radius: 0 0 10px 10px; max-height: 380px; }
 
-  /* Live Firehose */
   .stream-list { display: flex; flex-direction: column; gap: 7px; }
-  .stream-row {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
-    padding: 10px 14px; display: grid; grid-template-columns: 110px 92px 1fr auto; gap: 10px; align-items: center;
-    cursor: pointer; font-size: 12.5px;
-  }
+  .stream-row { background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 10px 14px; display: grid; grid-template-columns: 115px 92px 1fr auto; gap: 10px; align-items: center; cursor: pointer; font-size: 12.5px; }
   .stream-row:hover { border-color: var(--accent-border); background: var(--surface-hover); }
   @media (max-width: 700px) { .stream-row { grid-template-columns: 1fr auto; } }
 
   .empty { background: var(--surface); border: 1px dashed var(--border-strong); border-radius: 12px; padding: 26px; text-align: center; color: var(--muted); }
   .modal-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.42); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100; }
   .modal-bg.open { display: flex; }
-  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: min(580px, 100%); max-height: 88vh; overflow-y: auto; padding: 20px 22px; box-shadow: 0 18px 50px rgba(0,0,0,0.22); }
-  .modal h3 { margin: 0 0 12px; font-size: 17.5px; display: flex; justify-content: space-between; align-items: center; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: min(600px, 100%); max-height: 88vh; overflow-y: auto; padding: 20px 22px; box-shadow: 0 18px 50px rgba(0,0,0,0.22); }
+  .modal h3 { margin: 0 0 12px; font-size: 17.5px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .field-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
   .field-row:last-child { border-bottom: none; }
   .field-label { font-weight: 600; font-size: 13px; }
@@ -292,14 +177,16 @@
   .alert-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .alert-item.urgent { border-color: var(--danger-border); background: var(--danger-bg); }
   .kbd { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-soft); }
-  .pair-code { font-family: var(--mono); background: var(--surface-soft); padding: 8px 10px; border-radius: 8px; word-break: break-all; font-size: 12px; border: 1px solid var(--border); }
+  .pair-code { font-family: var(--mono); background: var(--surface-soft); padding: 8px 10px; border-radius: 8px; word-break: break-all; font-size: 11.5px; border: 1px solid var(--border); }
+  .qr-box { display: flex; flex-direction: column; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin: 10px 0; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="eyebrow-row">
-    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v0.2</div>
+    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v1.0.0</div>
     <div class="eyebrow-right">
+      <span id="snoozeBadge" class="pill pill-warn" style="display:none">Snoozed</span>
       <span class="conn-dot" id="connDot" title="Live SSE connection"></span>
       <span id="updatedAt">Connecting…</span>
     </div>
@@ -320,12 +207,13 @@
     </div>
   </div>
 
-  <div class="kpi-strip" id="kpiStrip">
-    <div class="kpi"><span class="kpi-label">Active</span><span class="kpi-val" id="k_active">0</span></div>
-    <div class="kpi" id="kpiAlertTile"><span class="kpi-label">Stuck / Errors</span><span class="kpi-val" id="k_stuck">0</span></div>
-    <div class="kpi"><span class="kpi-label">Avg Latency</span><span class="kpi-val" id="k_lat">—</span></div>
-    <div class="kpi"><span class="kpi-label">Avg Cache Hit</span><span class="kpi-val" id="k_cache">—</span></div>
-    <div class="kpi"><span class="kpi-label">Captured Calls</span><span class="kpi-val" id="k_cap">0</span></div>
+  <div class="kpi-strip">
+    <div class="kpi"><span class="kpi-label">Active</span><span class="kpi-val" id="k_active">0</span><span class="kpi-sub" id="k_threads">0 threads</span></div>
+    <div class="kpi" id="kpiAlertTile"><span class="kpi-label">Stuck / Errors</span><span class="kpi-val" id="k_stuck">0</span><span class="kpi-sub" id="k_anom">0 anomalies</span></div>
+    <div class="kpi"><span class="kpi-label">Avg Latency</span><span class="kpi-val" id="k_lat">—</span><span class="kpi-sub">primary timing</span></div>
+    <div class="kpi"><span class="kpi-label">Avg Cache Hit</span><span class="kpi-val" id="k_cache">—</span><span class="kpi-sub">prompt caching</span></div>
+    <div class="kpi"><span class="kpi-label">Est. Spend</span><span class="kpi-val" id="k_cost">$0.00</span><span class="kpi-sub" id="k_saved">$0.00 saved</span></div>
+    <div class="kpi"><span class="kpi-label">Captured Calls</span><span class="kpi-val" id="k_cap">0</span><span class="kpi-sub">sanitized records</span></div>
   </div>
 
   <div class="alert-banner" id="alertBanner">
@@ -358,8 +246,9 @@
       </select>
       <button class="btn btn-primary" id="btnObsToggle">Start observer</button>
       <button class="btn" id="btnToggleEnv">Wire proxy setup</button>
+      <button class="btn" id="btnTestWire" title="Inject a synthetic Codex WebSocket metadata record with dummy auth stripped">Test wire ingest</button>
     </div>
-    <div class="obs-note">
+    <div class="obs-note" id="obsProxyLine">
       Local SQLite/JSONL telemetry always runs read-only. Turn on Observer to capture live HTTP/WS headers, Server-Timing, and safety flags without modifying system CA stores.
     </div>
     <div class="obs-env" id="obsEnvPanel">
@@ -385,29 +274,41 @@
     </div>
   </div>
 
-  <!-- INSPECTOR VIEW -->
   <div id="inspectorPane">
     <div class="thread-grid" id="threadGrid"></div>
 
     <div class="verdict-card" id="verdictCard" style="display:none">
       <div class="verdict-top">
         <span class="verdict-title" id="verdictText">IDLE</span>
-        <span style="font-size:12px;font-family:var(--mono);color:var(--muted)" id="verdictThresholds"></span>
+        <div class="verdict-actions">
+          <span style="font-size:11.5px;font-family:var(--mono);color:var(--muted)" id="verdictThresholds"></span>
+          <button class="btn btn-sm" id="btnWatch">☆ Watch</button>
+          <button class="btn btn-sm" id="btnMute">Mute</button>
+          <button class="btn btn-sm" id="btnCopyReport">Copy report</button>
+        </div>
       </div>
       <div class="verdict-track">
         <div class="verdict-fill" id="verdictFill" style="width:0%"></div>
         <div class="verdict-mark" id="verdictWarnMark" title="Warn threshold"></div>
       </div>
       <div style="font-size:12px;color:var(--muted)" id="verdictSub"></div>
+      <div class="diag-banner" id="diagBanner" style="display:none">
+        <span id="diagText"></span>
+        <button class="btn btn-sm" id="btnDiagJump" style="display:none">Jump to blocker</button>
+      </div>
     </div>
 
     <div class="diag-grid" id="diagGrid" style="display:none">
+      <div class="diag-card">
+        <div class="diag-title"><span>Turn waterfall</span><span id="wfMeta" style="font-family:var(--mono)"></span></div>
+        <div id="waterfallWrap" style="height:56px;display:flex;align-items:center;color:var(--subtle);font-size:12px">Waiting for timing spans…</div>
+      </div>
       <div class="diag-card">
         <div class="diag-title"><span>Latency sparkline</span><span id="sparkMeta" style="font-family:var(--mono)"></span></div>
         <div id="sparkSvgWrap" style="height:56px;display:flex;align-items:center;color:var(--subtle);font-size:12px">Waiting for timing samples…</div>
       </div>
       <div class="diag-card">
-        <div class="diag-title"><span>Token &amp; context breakdown</span><span id="ctxMeta" style="font-family:var(--mono)"></span></div>
+        <div class="diag-title"><span>Token, context &amp; est. cost</span><span id="ctxMeta" style="font-family:var(--mono)"></span></div>
         <div class="tok-stack" id="tokStack"></div>
         <div class="tok-legend" id="tokLegend"></div>
       </div>
@@ -432,7 +333,6 @@
     <div id="responsesList"><div class="empty">Waiting for backend telemetry events…</div></div>
   </div>
 
-  <!-- LIVE STREAM FIREHOSE VIEW -->
   <div id="streamPane" style="display:none">
     <div class="section-hdr">
       <h2>Live backend stream</h2>
@@ -447,8 +347,11 @@
   <div class="modal">
     <h3>
       <span>Alert history</span>
-      <div style="display:flex;gap:6px">
-        <button class="btn btn-sm" id="btnTestAlert">Send test alert</button>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button class="btn btn-sm" data-snooze="15">Snooze 15m</button>
+        <button class="btn btn-sm" data-snooze="60">1h</button>
+        <button class="btn btn-sm" data-snooze="0">Resume</button>
+        <button class="btn btn-sm" id="btnTestAlert">Test alert</button>
         <button class="btn btn-sm" data-close="alertsModal">Close</button>
       </div>
     </h3>
@@ -467,7 +370,7 @@
       <div class="field-row"><div><div class="field-label">Play sound on OS alert</div><div class="field-hint">Silent by default (like Reset Bell)</div></div><input type="checkbox" id="s_sound"></div>
       <div class="field-row"><div><div class="field-label">Alert when stuck</div><div class="field-hint">Trigger alert if active turn goes silent past threshold</div></div><input type="checkbox" id="s_stuck"></div>
       <div class="field-row"><div><div class="field-label">Alert on rate limits &amp; errors</div><div class="field-hint">HTTP 429, overloaded, stream disconnects</div></div><input type="checkbox" id="s_rl"></div>
-      <div class="field-row"><div><div class="field-label">Alert on long turn completion</div><div class="field-hint">Notify when a long build/run finishes</div></div><input type="checkbox" id="s_done"></div>
+      <div class="field-row"><div><div class="field-label">Alert on long turn completion</div><div class="field-hint">Watched threads always alert on completion</div></div><input type="checkbox" id="s_done"></div>
       <div class="field-row"><div><div class="field-label">Thinking warn / stuck (sec)</div></div><div style="display:flex;gap:6px"><input type="number" id="s_tw" style="width:74px" min="15"><input type="number" id="s_ts" style="width:74px" min="30"></div></div>
       <div class="field-row"><div><div class="field-label">Tool warn / stuck (sec)</div></div><div style="display:flex;gap:6px"><input type="number" id="s_ow" style="width:74px" min="15"><input type="number" id="s_os" style="width:74px" min="30"></div></div>
       <div class="field-row"><div><div class="field-label">Min completion alert (sec)</div></div><input type="number" id="s_mc" style="width:88px" min="10"></div>
@@ -506,6 +409,136 @@
 
 <script>
 (() => {
+  // Compact zero-dependency Byte-mode QR Code SVG encoder (ISO/IEC 18004, ECC Level L, Versions 1-7)
+  const QR = (() => {
+    const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+    for (let i = 0, x = 1; i < 255; i++) { EXP[i] = x; LOG[x] = i; x = (x << 1) ^ (x & 128 ? 0x11d : 0); }
+    for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+    const mul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+    const rsGen = (n) => {
+      let g = [1];
+      for (let i = 0; i < n; i++) {
+        const next = new Array(g.length + 1).fill(0);
+        for (let j = 0; j < g.length; j++) { next[j] ^= g[j]; next[j + 1] ^= mul(g[j], EXP[i]); }
+        g = next;
+      }
+      return g;
+    };
+    const rsRem = (data, ecLen) => {
+      const gen = rsGen(ecLen), res = new Uint8Array(ecLen);
+      for (const b of data) {
+        const f = b ^ res[0];
+        res.copyWithin(0, 1); res[ecLen - 1] = 0;
+        for (let i = 0; i < ecLen; i++) res[i] ^= mul(gen[i + 1], f);
+      }
+      return res;
+    };
+    // Single-block (or 2-block for v6/v7) ECC-L specs: [ver, dataCap, ecPerBlock, blocks, alignPos[]]
+    const SPECS = [
+      null,
+      [1, 19, 7, 1, []],
+      [2, 34, 10, 1, [6, 18]],
+      [3, 55, 15, 1, [6, 22]],
+      [4, 80, 20, 1, [6, 26]],
+      [5, 108, 26, 1, [6, 30]],
+      [6, 136, 18, 2, [6, 34]],
+      [7, 156, 20, 2, [6, 22, 38]],
+    ];
+    function encode(text) {
+      const bytes = Array.from(new TextEncoder().encode(text));
+      const spec = SPECS.slice(1).find(s => bytes.length + 2 <= s[1]);
+      if (!spec) return null;
+      const [ver, cap, ecLen, blocks, align] = spec;
+      const bits = [];
+      const push = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1); };
+      push(4, 4); // byte mode
+      push(bytes.length, 8);
+      for (const b of bytes) push(b, 8);
+      const maxBits = cap * 8;
+      push(0, Math.min(4, maxBits - bits.length));
+      while (bits.length % 8) bits.push(0);
+      const cw = [];
+      for (let i = 0; i < bits.length; i += 8) { let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j]; cw.push(v); }
+      const pads = [0xec, 0x11];
+      for (let i = 0; cw.length < cap; i++) cw.push(pads[i & 1]);
+      // Split blocks & interleave
+      const bLen = cap / blocks;
+      const dataBlocks = [], ecBlocks = [];
+      for (let b = 0; b < blocks; b++) {
+        const sl = cw.slice(b * bLen, (b + 1) * bLen);
+        dataBlocks.push(sl); ecBlocks.push(rsRem(sl, ecLen));
+      }
+      const stream = [];
+      for (let i = 0; i < bLen; i++) for (let b = 0; b < blocks; b++) stream.push(dataBlocks[b][i]);
+      for (let i = 0; i < ecLen; i++) for (let b = 0; b < blocks; b++) stream.push(ecBlocks[b][i]);
+      const sz = 17 + ver * 4;
+      const m = Array.from({ length: sz }, () => new Int8Array(sz).fill(-1));
+      const func = Array.from({ length: sz }, () => new Uint8Array(sz));
+      const set = (r, c, v, isF = true) => { if (r >= 0 && c >= 0 && r < sz && c < sz) { m[r][c] = v ? 1 : 0; if (isF) func[r][c] = 1; } };
+      const finder = (r0, c0) => {
+        for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+          const inB = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+          const dark = inB && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+          set(r0 + r, c0 + c, dark);
+        }
+      };
+      finder(0, 0); finder(0, sz - 7); finder(sz - 7, 0);
+      for (let i = 8; i < sz - 8; i++) { set(6, i, (i & 1) === 0); set(i, 6, (i & 1) === 0); }
+      for (const r of align) for (const c of align) {
+        if (func[r][c]) continue;
+        for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++)
+          set(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+      }
+      set(sz - 8, 8, 1);
+      // Reserve format strips
+      for (let i = 0; i < 9; i++) { if (i !== 6) { if (!func[8][i]) set(8, i, 0); if (!func[i][8]) set(i, 8, 0); } }
+      for (let i = 0; i < 8; i++) { set(8, sz - 1 - i, 0); if (i < 7) set(sz - 1 - i, 8, 0); }
+      // Version info for v7
+      if (ver >= 7) {
+        let vInfo = ver << 12;
+        for (let i = 17; i >= 12; i--) if ((vInfo >> i) & 1) vInfo ^= 0x1f25 << (i - 12);
+        vInfo |= ver << 12;
+        for (let i = 0; i < 18; i++) {
+          const b = (vInfo >> i) & 1;
+          set(Math.floor(i / 3), sz - 11 + (i % 3), b);
+          set(sz - 11 + (i % 3), Math.floor(i / 3), b);
+        }
+      }
+      // Place data bits (mask 0: (r+c)%2 === 0)
+      let bi = 0; const totalBits = stream.length * 8;
+      for (let c = sz - 1; c > 0; c -= 2) {
+        if (c === 6) c--;
+        for (let i = 0; i < sz; i++) {
+          const r = (((sz - 1 - c) >> 1) & 1) === 0 ? sz - 1 - i : i;
+          for (let d = 0; d < 2; d++) {
+            const cc = c - d;
+            if (func[r][cc]) continue;
+            const raw = bi < totalBits ? (stream[bi >> 3] >> (7 - (bi & 7))) & 1 : 0;
+            bi++;
+            m[r][cc] = raw ^ (((r + cc) & 1) === 0 ? 1 : 0);
+          }
+        }
+      }
+      // Format info for ECC-L (01), mask 0 (000) -> 0x77c4
+      const fmt = 0x77c4;
+      for (let i = 0; i < 15; i++) {
+        const b = (fmt >> i) & 1;
+        if (i < 6) m[i][8] = b; else if (i < 8) m[i + 1][8] = b; else m[sz - 15 + i][8] = b;
+        if (i < 8) m[8][sz - 1 - i] = b; else if (i < 9) m[8][7] = b; else m[8][14 - i] = b;
+      }
+      return m;
+    }
+    function toSvg(text, px = 192) {
+      const mat = encode(text);
+      if (!mat) return null;
+      const sz = mat.length, q = 3, dim = sz + q * 2;
+      let rects = "";
+      for (let r = 0; r < sz; r++) for (let c = 0; c < sz; c++) if (mat[r][c] === 1) rects += `<rect x="${c + q}" y="${r + q}" width="1" height="1"/>`;
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" width="${px}" height="${px}" shape-rendering="crispEdges"><rect width="${dim}" height="${dim}" fill="#fff"/><g fill="#10201a">${rects}</g></svg>`;
+    }
+    return { encode, toSvg };
+  })();
+
   const qs = new URLSearchParams(location.search);
   const authToken = qs.get("token") || "";
   const apiHeaders = authToken ? { "Authorization": `Bearer ${authToken}`, "Content-Type": "application/json" } : { "Content-Type": "application/json" };
@@ -525,7 +558,6 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
-  // Theme init
   if (localStorage.getItem("tb_theme") === "dark") {
     document.documentElement.dataset.theme = "dark";
     $("btnTheme").textContent = "☀️";
@@ -541,38 +573,22 @@
       const now = ctx.currentTime;
       const freqs = urgent ? [880, 1174.66, 1760] : [587.33, 880];
       freqs.forEach((f, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(f, now + idx * 0.08);
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "sine"; osc.frequency.setValueAtTime(f, now + idx * 0.08);
         gain.gain.setValueAtTime(0.0001, now + idx * 0.08);
         gain.gain.exponentialRampToValueAtTime(0.11 / (idx + 1), now + idx * 0.08 + 0.015);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.08 + 0.65);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.08);
-        osc.stop(now + idx * 0.08 + 0.7);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now + idx * 0.08); osc.stop(now + idx * 0.08 + 0.7);
       });
     } catch (_) {}
   }
 
-  function provName(p) {
-    return p === "codex" ? "Codex" : p === "claude" ? "Claude Code" : "Antigravity";
-  }
-  function fmtDur(secs) {
-    secs = Math.max(0, Math.floor(secs));
-    if (secs < 60) return `${secs}s`;
-    if (secs < 3600) return `${Math.floor(secs/60)}m ${secs%60}s`;
-    return `${Math.floor(secs/3600)}h ${Math.floor((secs%3600)/60)}m`;
-  }
-  function fmtMs(ms) {
-    if (ms == null) return "—";
-    return ms >= 1000 ? `${(ms/1000).toFixed(2)}s` : `${Math.round(ms)}ms`;
-  }
-  function fmtTime(iso) {
-    if (!iso) return "—";
-    return new Date(iso).toLocaleString(undefined, { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false });
-  }
+  function provName(p) { return p === "codex" ? "Codex" : p === "claude" ? "Claude Code" : "Antigravity"; }
+  function fmtDur(s) { s = Math.max(0, Math.floor(s)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s/60)}m ${s%60}s` : `${Math.floor(s/3600)}h ${Math.floor((s%3600)/60)}m`; }
+  function fmtMs(ms) { return ms == null ? "—" : ms >= 1000 ? `${(ms/1000).toFixed(2)}s` : `${Math.round(ms)}ms`; }
+  function fmtUsd(v) { return `$${(v || 0) >= 1 ? (v || 0).toFixed(2) : (v || 0).toFixed(3)}`; }
+  function fmtTime(iso) { return iso ? new Date(iso).toLocaleString(undefined, { day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false }) : "—"; }
   function threadKey(t) { return `${t.provider}:${t.thread_id}`; }
 
   function phasePill(t) {
@@ -597,7 +613,7 @@
     if (b.includes("429") || b.includes("limit") || b.includes("retry")) return "pill-warn";
     if (b.includes("error") || b.includes("http 5") || b.includes("http 4") || b.includes("fail")) return "pill-stuck";
     if (b.includes("tool") || b.includes("subagent")) return "pill-tool";
-    if (b.includes("stream") || b.includes("ws")) return "pill-think";
+    if (b.includes("stream") || b.includes("ws") || b.includes("synthetic")) return "pill-think";
     return "pill-ok";
   }
 
@@ -606,12 +622,32 @@
     const hay = [
       t.provider, t.thread_id, t.title, t.model, t.phase, t.transport, t.cwd,
       ...(t.recent_responses || []).slice(0, 6).flatMap(r => [
-        r.status_badge, r.matched_by, r.response_model,
-        ...(r.anomalies || []),
+        r.status_badge, r.matched_by, r.response_model, ...(r.anomalies || []),
         ...(r.rows || []).map(row => `${row.key} ${row.value}`)
       ])
     ].join(" ").toLowerCase();
     return hay.includes(q);
+  }
+
+  function renderWaterfall(segments) {
+    if (!segments || !segments.length) {
+      $("wfMeta").textContent = "";
+      $("waterfallWrap").innerHTML = `<span style="color:var(--subtle);font-size:12px">Waiting for timing spans…</span>`;
+      return;
+    }
+    const slice = segments.slice(-14);
+    const maxDur = Math.max(...slice.map(s => s.duration_ms), 1);
+    const totalMs = slice.reduce((a, s) => a + s.duration_ms, 0);
+    $("wfMeta").textContent = `${slice.length} spans · ${fmtMs(totalMs)}`;
+    const colors = { model: "#0e6f56", tool: "#4f46e5", stream: "#0b5ca8", error: "#dc2626" };
+    const h = 52, rowH = Math.max(3, Math.floor((h - 4) / slice.length));
+    const bars = slice.map((s, i) => {
+      const y = 2 + i * rowH;
+      const wPct = Math.max(2.5, (s.duration_ms / maxDur) * 100);
+      const fill = colors[s.kind] || "#0e6f56";
+      return `<rect x="0" y="${y}" width="${wPct.toFixed(1)}%" height="${Math.max(2, rowH - 1)}" rx="1.5" fill="${fill}" opacity="0.88"><title>${esc(s.label)} · ${esc(s.status)} · ${fmtMs(s.duration_ms)}</title></rect>`;
+    }).join("");
+    $("waterfallWrap").innerHTML = `<svg width="100%" height="${h}" preserveAspectRatio="none">${bars}</svg>`;
   }
 
   function renderSparkline(values) {
@@ -621,62 +657,40 @@
       return;
     }
     const w = 260, h = 50, pad = 6;
-    const maxV = Math.max(...values, 1);
-    const minV = Math.min(...values, 0);
+    const maxV = Math.max(...values, 1), minV = Math.min(...values, 0);
     const sorted = [...values].sort((a,b) => a - b);
     const med = sorted[Math.floor(sorted.length / 2)];
     const range = Math.max(maxV - minV, 1);
-    const pts = values.map((v, i) => {
-      const x = pad + (i / (values.length - 1)) * (w - pad * 2);
-      const y = h - pad - ((v - minV) / range) * (h - pad * 2);
-      return [x, y, v];
-    });
+    const pts = values.map((v, i) => [pad + (i / (values.length - 1)) * (w - pad * 2), h - pad - ((v - minV) / range) * (h - pad * 2), v]);
+    const medY = h - pad - ((med - minV) / range) * (h - pad * 2);
     const d = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
     const dots = pts.map(([x, y, v]) => {
       const spike = med > 10 && v > med * 2.5 && v > 1000;
       return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${spike ? 3.5 : 2}" fill="${spike ? "#dc2626" : "var(--accent)"}"><title>${fmtMs(v)}</title></circle>`;
     }).join("");
     $("sparkMeta").textContent = `med ${fmtMs(med)} · max ${fmtMs(maxV)}`;
-    $("sparkSvgWrap").innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="52" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+    $("sparkSvgWrap").innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="52" preserveAspectRatio="none"><line x1="0" y1="${medY.toFixed(1)}" x2="${w}" y2="${medY.toFixed(1)}" stroke="var(--subtle)" stroke-dasharray="3 3" stroke-width="1" opacity="0.5"/><path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
   }
 
   function renderTokenBar(t) {
     const latest = (t.recent_responses || []).find(r => r.usage && (r.usage.total_tokens || r.usage.cached_input_tokens || r.usage.input_tokens));
     const u = latest ? latest.usage : {};
-    const cached = u.cached_input_tokens || 0;
-    const fresh = u.input_tokens || 0;
-    const output = u.output_tokens || 0;
-    const reason = u.reasoning_tokens || 0;
+    const cached = u.cached_input_tokens || 0, fresh = u.input_tokens || 0, output = u.output_tokens || 0, reason = u.reasoning_tokens || 0;
     const sum = cached + fresh + output + reason;
     const limit = t.auto_compact_limit || t.context_limit || 0;
-    // Prefer single-turn usage over cumulative lifetime thread tokens when comparing against context window limit.
     const turnTok = u.total_tokens || sum || 0;
     const used = (limit && t.tokens_used && t.tokens_used > limit * 2 && turnTok > 0) ? turnTok : (t.tokens_used || turnTok);
     const isLifetimeOnly = limit > 0 && used > limit * 2;
-    if (!sum && !used) {
-      $("ctxMeta").textContent = "";
-      $("tokStack").innerHTML = "";
-      $("tokLegend").textContent = "No token telemetry captured yet.";
-      return;
-    }
-    $("ctxMeta").textContent = isLifetimeOnly
-      ? `${used.toLocaleString()} lifetime tok`
-      : (limit ? `${used.toLocaleString()} / ${limit.toLocaleString()} (${Math.min(100, Math.round(used/limit*100))}%)` : `${used.toLocaleString()} tok`);
+    const costTag = (t.total_cost_usd > 0 || t.total_cache_savings_usd > 0) ? ` · ${fmtUsd(t.total_cost_usd)} (${fmtUsd(t.total_cache_savings_usd)} saved)` : "";
+    $("ctxMeta").textContent = (isLifetimeOnly
+      ? `${used.toLocaleString()} lifetime`
+      : (limit ? `${used.toLocaleString()} / ${limit.toLocaleString()} (${Math.min(100, Math.round(used/limit*100))}%)` : (used ? `${used.toLocaleString()} tok` : ""))) + costTag;
     if (sum > 0) {
-      $("tokStack").innerHTML = `
-        <div class="tok-cached" style="width:${(cached/sum*100).toFixed(1)}%"></div>
-        <div class="tok-input" style="width:${(fresh/sum*100).toFixed(1)}%"></div>
-        <div class="tok-output" style="width:${(output/sum*100).toFixed(1)}%"></div>
-        <div class="tok-reason" style="width:${(reason/sum*100).toFixed(1)}%"></div>`;
-      $("tokLegend").innerHTML = `
-        <span><i style="background:#0e6f56"></i>Cached ${cached.toLocaleString()}</span>
-        <span><i style="background:#3b82f6"></i>Input ${fresh.toLocaleString()}</span>
-        <span><i style="background:#8b5cf6"></i>Output ${output.toLocaleString()}</span>
-        ${reason ? `<span><i style="background:#f59e0b"></i>Reason ${reason.toLocaleString()}</span>` : ""}`;
+      $("tokStack").innerHTML = `<div class="tok-cached" style="width:${(cached/sum*100).toFixed(1)}%"></div><div class="tok-input" style="width:${(fresh/sum*100).toFixed(1)}%"></div><div class="tok-output" style="width:${(output/sum*100).toFixed(1)}%"></div><div class="tok-reason" style="width:${(reason/sum*100).toFixed(1)}%"></div>`;
+      $("tokLegend").innerHTML = `<span><i style="background:#0e6f56"></i>Cached ${cached.toLocaleString()}</span><span><i style="background:#3b82f6"></i>In ${fresh.toLocaleString()}</span><span><i style="background:#8b5cf6"></i>Out ${output.toLocaleString()}</span>${reason ? `<span><i style="background:#f59e0b"></i>Reason ${reason.toLocaleString()}</span>` : ""}${t.avg_tok_per_sec ? `<span><strong>${t.avg_tok_per_sec.toFixed(0)} tok/s</strong></span>` : ""}`;
     } else {
-      const pct = (limit && !isLifetimeOnly) ? Math.min(100, Math.round(used/limit*100)) : 0;
-      $("tokStack").innerHTML = pct ? `<div class="tok-cached" style="width:${pct}%"></div>` : "";
-      $("tokLegend").innerHTML = `<span>${isLifetimeOnly ? "Cumulative tokens" : "Context used"}: ${used.toLocaleString()}${t.cache_hit_pct != null ? ` · Cache hit ${t.cache_hit_pct.toFixed(1)}%` : ""}</span>`;
+      $("tokStack").innerHTML = "";
+      $("tokLegend").innerHTML = `<span>${used ? `${isLifetimeOnly ? "Cumulative" : "Context"}: ${used.toLocaleString()}` : "No token telemetry yet."}${t.cache_hit_pct != null ? ` · Cache ${t.cache_hit_pct.toFixed(1)}%` : ""}</span>`;
     }
   }
 
@@ -688,19 +702,29 @@
   function render() {
     if (!snapshot) return;
     $("updatedAt").textContent = `Updated ${fmtTime(snapshot.updated_at)}`;
-    const threads = snapshot.threads || [];
-    const gs = snapshot.global_stats || {};
-    const filtered = filteredThreads();
+    const threads = snapshot.threads || [], gs = snapshot.global_stats || {}, filtered = filteredThreads();
+
+    // Snooze badge
+    if (gs.snoozed_until && new Date(gs.snoozed_until).getTime() > Date.now()) {
+      const m = Math.ceil((new Date(gs.snoozed_until).getTime() - Date.now()) / 60000);
+      $("snoozeBadge").style.display = "inline-flex";
+      $("snoozeBadge").textContent = `Snoozed ${m}m`;
+    } else {
+      $("snoozeBadge").style.display = "none";
+    }
 
     // KPIs
-    $("k_active").textContent = String(gs.active_threads ?? threads.filter(t => t.is_active).length);
+    $("k_active").textContent = String(gs.active_threads ?? 0);
+    $("k_threads").textContent = `${gs.total_threads ?? threads.length} threads`;
     const badCnt = (gs.stuck_threads || 0) + (gs.error_threads || 0);
     $("k_stuck").textContent = String(badCnt);
+    $("k_anom").textContent = `${gs.anomaly_count || 0} anomalies`;
     $("kpiAlertTile").className = "kpi" + (badCnt > 0 ? " alert" : "");
     $("k_lat").textContent = fmtMs(gs.avg_latency_ms);
     $("k_cache").textContent = gs.avg_cache_hit_pct != null ? `${gs.avg_cache_hit_pct.toFixed(1)}%` : "—";
+    $("k_cost").textContent = fmtUsd(gs.total_cost_usd || 0);
+    $("k_saved").textContent = `${fmtUsd(gs.total_cache_savings_usd || 0)} saved`;
     $("k_cap").textContent = (gs.total_responses_captured || 0).toLocaleString();
-
     $("subtitle").textContent = `${snapshot.host || "localhost"} · ${filtered.length} chats · ${gs.active_threads || 0} active${gs.anomaly_count ? ` · ${gs.anomaly_count} anomalies` : ""}`;
 
     // Observer card
@@ -722,7 +746,10 @@
     }
     const selThread = filtered.find(t => threadKey(t) === selectedKey) || filtered[0] || null;
     if (selThread) selectedKey = threadKey(selThread);
-    $("obsMeta").textContent = `${selThread ? selThread.captured_count : (obs.captured_count || 0)} captured in this chat · ${obs.filter_errors || 0} filter errors`;
+    $("obsMeta").textContent = `${selThread ? selThread.captured_count : (obs.captured_count || 0)} captured · ${obs.requests_proxied || 0} proxied · ${obs.active_ws_connections || 0} WS · ${obs.filter_errors || 0} errors`;
+    if (obs.last_intercepted_host) {
+      $("obsProxyLine").textContent = `Last proxied host: ${obs.last_intercepted_host} at ${fmtTime(obs.last_intercepted_at)}. Local SQLite/JSONL telemetry always runs read-only.`;
+    }
 
     // Filter chips
     document.querySelectorAll("#filterBar .chip").forEach(btn => {
@@ -734,7 +761,7 @@
       btn.className = "chip" + (filterProv === p ? " active" : "");
     });
 
-    // Urgent alert banner + chime
+    // Urgent alert banner
     const unack = (snapshot.alerts || []).filter(a => !a.acknowledged);
     const urgent = unack.find(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error");
     $("alertCountBadge").style.display = unack.length ? "inline-flex" : "none";
@@ -749,27 +776,20 @@
       $("alertBanner").className = "alert-banner";
     }
 
-    // View mode: Inspector vs Firehose
-    if (viewMode === "stream") {
-      renderStream(filtered);
-      return;
-    }
+    if (viewMode === "stream") { renderStream(filtered); return; }
 
     // Thread grid
     if (!filtered.length) {
       $("threadGrid").innerHTML = `<div class="empty" style="grid-column:1/-1">No threads match your current filter/search.</div>`;
     } else {
       $("threadGrid").innerHTML = filtered.slice(0, 24).map(t => {
-        const k = threadKey(t);
-        const sel = selThread && threadKey(selThread) === k;
+        const k = threadKey(t), sel = selThread && threadKey(selThread) === k;
         const limit = t.auto_compact_limit || t.context_limit;
         const pct = (limit && t.tokens_used && t.tokens_used <= limit * 2) ? Math.min(100, Math.round((t.tokens_used / limit) * 100)) : 0;
         const barCls = pct >= 85 ? "high" : pct >= 65 ? "warn" : "";
+        const badges = (t.watched ? "★ " : "") + (t.muted ? "🔇 " : "");
         return `<button class="t-card ${sel ? "selected" : ""} ${t.phase === "stuck" ? "stuck" : ""}" data-key="${esc(k)}">
-          <div class="t-top">
-            <span class="pill pill-prov">${esc(provName(t.provider))}</span>
-            ${phasePill(t)}
-          </div>
+          <div class="t-top"><span class="pill pill-prov">${esc(badges + provName(t.provider))}</span>${phasePill(t)}</div>
           <div class="t-model">${esc(t.model || provName(t.provider))}</div>
           <div class="t-title">${esc(t.title)}</div>
           <div class="t-meta">${esc(fmtTime(t.last_event_at))} · ${esc(t.short_id)}</div>
@@ -782,48 +802,65 @@
     }
 
     if (!selThread) {
-      $("verdictCard").style.display = "none";
-      $("diagGrid").style.display = "none";
-      $("threadBanner").style.display = "none";
+      $("verdictCard").style.display = "none"; $("diagGrid").style.display = "none"; $("threadBanner").style.display = "none";
       $("responsesList").innerHTML = `<div class="empty">Select a thread to inspect backend metadata.</div>`;
       return;
     }
 
-    // Verdict banner
+    // Verdict card + actions
     const liveSilence = Math.max(0, Math.floor((Date.now() - new Date(selThread.last_event_at).getTime()) / 1000));
-    const warnS = selThread.warn_threshold_secs || 90;
-    const stuckS = selThread.stuck_threshold_secs || 180;
-    const level = selThread.verdict_level || "idle";
+    const warnS = selThread.warn_threshold_secs || 90, stuckS = selThread.stuck_threshold_secs || 180;
     $("verdictCard").style.display = "block";
-    $("verdictCard").className = `verdict-card ${level}`;
+    $("verdictCard").className = `verdict-card ${selThread.verdict_level || "idle"}`;
     $("verdictText").textContent = selThread.verdict || selThread.phase.toUpperCase();
-    $("verdictThresholds").textContent = selThread.is_active ? `silent ${fmtDur(liveSilence)} · warn ${warnS}s · stuck ${stuckS}s` : `last event ${fmtDur(liveSilence)} ago`;
-    const pctFill = selThread.is_active ? Math.min(100, (liveSilence / Math.max(stuckS, 1)) * 100) : 0;
-    $("verdictFill").style.width = `${pctFill.toFixed(1)}%`;
+    $("verdictThresholds").textContent = selThread.is_active ? `silent ${fmtDur(liveSilence)} · warn ${warnS}s · stuck ${stuckS}s` : `last ${fmtDur(liveSilence)} ago`;
+    $("verdictFill").style.width = `${(selThread.is_active ? Math.min(100, (liveSilence / Math.max(stuckS, 1)) * 100) : 0).toFixed(1)}%`;
     $("verdictWarnMark").style.left = `${Math.min(100, (warnS / Math.max(stuckS, 1)) * 100).toFixed(1)}%`;
     $("verdictSub").textContent = selThread.phase_detail || (selThread.is_active ? "Receiving live backend events" : "Turn complete — monitoring for next request");
+    $("btnWatch").textContent = selThread.watched ? "★ Watching" : "☆ Watch";
+    $("btnWatch").classList.toggle("active-toggle", !!selThread.watched);
+    $("btnMute").textContent = selThread.muted ? "🔇 Muted" : "Mute";
+    $("btnMute").classList.toggle("active-toggle", !!selThread.muted);
+    $("btnWatch").onclick = async () => {
+      await fetch(`/api/v1/threads/${selThread.provider}/${encodeURIComponent(selThread.thread_id)}/watch`, { method: "POST", headers: apiHeaders, body: JSON.stringify({ watched: !selThread.watched }) });
+    };
+    $("btnMute").onclick = async () => {
+      await fetch(`/api/v1/threads/${selThread.provider}/${encodeURIComponent(selThread.thread_id)}/mute`, { method: "POST", headers: apiHeaders, body: JSON.stringify({ muted: !selThread.muted }) });
+    };
+    $("btnCopyReport").onclick = async () => {
+      const md = await (await fetch(`/api/v1/threads/${selThread.provider}/${encodeURIComponent(selThread.thread_id)}/report`, { headers: apiHeaders })).text();
+      await navigator.clipboard.writeText(md);
+      $("btnCopyReport").textContent = "Copied!";
+      setTimeout(() => { $("btnCopyReport").textContent = "Copy report"; }, 1400);
+    };
 
-    // Diagnostics grid
+    if (selThread.stuck_diagnosis) {
+      $("diagBanner").style.display = "flex";
+      $("diagText").innerHTML = `<strong>Diagnosis (${esc(selThread.stuck_diagnosis.category.replace(/_/g, " "))}):</strong> ${esc(selThread.stuck_diagnosis.detail)}`;
+      if (selThread.stuck_diagnosis.blocker_thread_id) {
+        $("btnDiagJump").style.display = "inline-flex";
+        $("btnDiagJump").onclick = () => { filterProv = "all"; selectedKey = `${selThread.provider}:${selThread.stuck_diagnosis.blocker_thread_id}`; render(); };
+      } else {
+        $("btnDiagJump").style.display = "none";
+      }
+    } else {
+      $("diagBanner").style.display = "none";
+    }
+
     $("diagGrid").style.display = "grid";
+    renderWaterfall(selThread.timeline);
     renderSparkline(selThread.latency_history_ms);
     renderTokenBar(selThread);
 
-    // Selected thread header + parent/child chips
     $("threadBanner").style.display = "flex";
     $("selectedTid").textContent = selThread.thread_id;
     const subChips = [];
-    if (selThread.parent_thread_id) {
-      subChips.push(`<span style="font-size:11.5px">Parent:</span> <button class="btn btn-sm" data-jump="${esc(selThread.provider + ":" + selThread.parent_thread_id)}">↑ ${esc(selThread.parent_thread_id.slice(-8))}</button>`);
-    }
+    if (selThread.parent_thread_id) subChips.push(`<span style="font-size:11.5px">Parent:</span> <button class="btn btn-sm" data-jump="${esc(selThread.provider + ":" + selThread.parent_thread_id)}">↑ ${esc(selThread.parent_thread_id.slice(-8))}</button>`);
     if (selThread.child_thread_ids && selThread.child_thread_ids.length) {
-      subChips.push(`<span style="font-size:11.5px">Subagents:</span>` + selThread.child_thread_ids.slice(0, 6).map(cid =>
-        `<button class="btn btn-sm" data-jump="${esc(selThread.provider + ":" + cid)}">↳ ${esc(cid.slice(-8))}</button>`
-      ).join(""));
+      subChips.push(`<span style="font-size:11.5px">Subagents:</span>` + selThread.child_thread_ids.slice(0, 6).map(cid => `<button class="btn btn-sm" data-jump="${esc(selThread.provider + ":" + cid)}">↳ ${esc(cid.slice(-8))}</button>`).join(""));
     }
     $("subagentRow").innerHTML = subChips.join(" ");
-    document.querySelectorAll("[data-jump]").forEach(b => {
-      b.onclick = () => { filterProv = "all"; selectedKey = b.dataset.jump; render(); };
-    });
+    document.querySelectorAll("[data-jump]").forEach(b => { b.onclick = () => { filterProv = "all"; selectedKey = b.dataset.jump; render(); }; });
 
     const stats = [];
     if (selThread.cache_hit_pct != null) stats.push(`Cache hit: <strong>${selThread.cache_hit_pct.toFixed(1)}%</strong>`);
@@ -832,24 +869,30 @@
     if (selThread.cwd) stats.push(`CWD: <strong>${esc(selThread.cwd.split(/[\\/]/).pop() || selThread.cwd)}</strong>`);
     $("pulseStats").innerHTML = stats.map(s => `<span>${s}</span>`).join("");
 
-    // Responses
     const responses = selThread.recent_responses || [];
-    if (!responses.length) {
-      $("responsesList").innerHTML = `<div class="empty">No response metadata records captured for this thread yet.</div>`;
-      return;
-    }
-    if (openRecordIds.size === 0 && !allExpanded && responses[0]) {
-      openRecordIds.add(responses[0].id);
-    }
+    if (!responses.length) { $("responsesList").innerHTML = `<div class="empty">No response metadata records captured for this thread yet.</div>`; return; }
+    if (openRecordIds.size === 0 && !allExpanded && responses[0]) openRecordIds.add(responses[0].id);
+
     $("responsesList").innerHTML = responses.map(r => {
       const isOpen = allExpanded || openRecordIds.has(r.id);
       const model = r.response_model || r.request_model || selThread.model || provName(r.provider);
-      const anomHtml = (r.anomalies && r.anomalies.length)
-        ? `<div class="anom-row">${r.anomalies.map(a => `<span class="pill pill-anom">⚠ ${esc(a)}</span>`).join("")}</div>` : "";
-      const rowsHtml = (r.rows || []).map(row => `<tr>
-        <td class="k">${esc(row.key)}<span class="cat-tag">${esc(row.category || "meta")}</span></td>
-        <td class="v">${esc(row.value)}<span class="type-tag">${esc(row.value_type)}</span>${row.count != null ? `<span class="count-tag">× ${row.count}</span>` : ""}</td>
-      </tr>`).join("");
+      const diffPills = [];
+      if (r.diff) {
+        if (r.diff.delta_latency_ms != null) diffPills.push(`Δ ${r.diff.delta_latency_ms > 0 ? "+" : ""}${Math.round(r.diff.delta_latency_ms)}ms`);
+        if (r.diff.delta_tokens != null && r.diff.delta_tokens !== 0) diffPills.push(`Δ ${r.diff.delta_tokens > 0 ? "+" : ""}${r.diff.delta_tokens} tok`);
+        if (r.diff.model_changed) diffPills.push(`model Δ`);
+        if (r.diff.added_headers && r.diff.added_headers.length) diffPills.push(`+${r.diff.added_headers.length} hdr`);
+      }
+      const anomHtml = (r.anomalies && r.anomalies.length) ? `<div class="anom-row">${r.anomalies.map(a => `<span class="pill pill-anom">⚠ ${esc(a)}</span>`).join("")}</div>` : "";
+      const diffBoxHtml = r.diff ? `<div class="diff-box"><strong>vs prev:</strong> ${[
+        r.diff.delta_latency_ms != null ? `latency ${r.diff.delta_latency_ms > 0 ? "+" : ""}${r.diff.delta_latency_ms}ms` : null,
+        r.diff.delta_tokens != null ? `tokens ${r.diff.delta_tokens > 0 ? "+" : ""}${r.diff.delta_tokens}` : null,
+        r.diff.delta_cache_hit_pct != null ? `cache ${r.diff.delta_cache_hit_pct > 0 ? "+" : ""}${r.diff.delta_cache_hit_pct}%` : null,
+        r.diff.model_changed ? `model ${r.diff.model_changed}` : null,
+        r.diff.added_headers?.length ? `added [${r.diff.added_headers.join(", ")}]` : null,
+        r.diff.changed_headers?.length ? `changed [${r.diff.changed_headers.join(", ")}]` : null,
+      ].filter(Boolean).map(esc).join(" · ")}</div>` : "";
+      const rowsHtml = (r.rows || []).map(row => `<tr><td class="k">${esc(row.key)}<span class="cat-tag">${esc(row.category || "meta")}</span></td><td class="v">${esc(row.value)}<span class="type-tag">${esc(row.value_type)}</span>${row.count != null ? `<span class="count-tag">× ${row.count}</span>` : ""}</td></tr>`).join("");
       const jsonPretty = JSON.stringify(r.sanitized_json || {}, null, 2);
       return `<div class="resp-card ${isOpen ? "open" : ""}" data-rid="${esc(r.id)}">
         <div class="resp-head">
@@ -857,19 +900,14 @@
             <span class="resp-time">${esc(fmtTime(r.timestamp))}</span>
             <span class="resp-model">${esc(model)}</span>
             <span class="pill ${respBadgeClass(r.status_badge)}">${esc(r.status_badge)}</span>
+            ${r.cost ? `<span class="pill pill-prov">${esc(fmtUsd(r.cost.total_usd))}</span>` : ""}
+            ${diffPills.map(d => `<span class="pill pill-diff">${esc(d)}</span>`).join("")}
             ${(r.anomalies && r.anomalies.length) ? `<span class="pill pill-anom">⚠ ${r.anomalies.length}</span>` : ""}
             <span style="font-size:11.5px;color:var(--subtle)">${esc(r.matched_by)}</span>
           </div>
           <span style="font-weight:700;color:var(--muted)">${isOpen ? "−" : "+"}</span>
         </div>
-        <div class="resp-body">
-          ${anomHtml}
-          <table class="kv">${rowsHtml || `<tr><td class="k">status</td><td class="v">No structured metadata rows</td></tr>`}</table>
-          <details class="raw-json" ${isOpen ? "open" : ""}>
-            <summary><span>Full sanitized record</span><span style="font-size:11.5px;color:var(--accent)">Copy JSON</span></summary>
-            <pre>${esc(jsonPretty)}</pre>
-          </details>
-        </div>
+        <div class="resp-body">${anomHtml}${diffBoxHtml}<table class="kv">${rowsHtml || `<tr><td class="k">status</td><td class="v">No structured metadata rows</td></tr>`}</table><details class="raw-json" ${isOpen ? "open" : ""}><summary><span>Full sanitized record</span><span style="font-size:11.5px;color:var(--accent)">Copy JSON</span></summary><pre>${esc(jsonPretty)}</pre></details></div>
       </div>`;
     }).join("");
 
@@ -893,38 +931,21 @@
 
   function renderStream(threads) {
     const items = [];
-    for (const t of threads) {
-      for (const r of (t.recent_responses || []).slice(0, 8)) {
-        items.push({ ts: new Date(r.timestamp).getTime(), t, r });
-      }
-    }
+    for (const t of threads) for (const r of (t.recent_responses || []).slice(0, 8)) items.push({ ts: new Date(r.timestamp).getTime(), t, r });
     items.sort((a, b) => b.ts - a.ts);
     const slice = items.slice(0, 80);
-    if (!slice.length) {
-      $("streamList").innerHTML = `<div class="empty">No events in live stream for this filter.</div>`;
-      return;
-    }
+    if (!slice.length) { $("streamList").innerHTML = `<div class="empty">No events in live stream for this filter.</div>`; return; }
     $("streamList").innerHTML = slice.map(({ t, r }) => {
       const ms = r.timing && (r.timing.server_timing_total_ms || r.timing.total_ms || r.timing.host_duration_ms || r.timing.tool_stream_ms);
       return `<div class="stream-row" data-jump-key="${esc(threadKey(t))}" data-jump-rid="${esc(r.id)}">
         <span style="font-family:var(--mono);color:var(--subtle);font-size:11.5px">${esc(fmtTime(r.timestamp))}</span>
         <span class="pill pill-prov">${esc(provName(t.provider))}</span>
         <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><strong>${esc(r.response_model || r.request_model || t.model || "—")}</strong> · ${esc(t.title)}</span>
-        <span style="display:flex;gap:6px;align-items:center">
-          ${ms ? `<span style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">${fmtMs(ms)}</span>` : ""}
-          ${(r.anomalies && r.anomalies.length) ? `<span class="pill pill-anom">⚠ ${r.anomalies.length}</span>` : ""}
-          <span class="pill ${respBadgeClass(r.status_badge)}">${esc(r.status_badge)}</span>
-        </span>
+        <span style="display:flex;gap:6px;align-items:center">${ms ? `<span style="font-family:var(--mono);font-size:11.5px;color:var(--muted)">${fmtMs(ms)}</span>` : ""}${(r.anomalies?.length) ? `<span class="pill pill-anom">⚠ ${r.anomalies.length}</span>` : ""}<span class="pill ${respBadgeClass(r.status_badge)}">${esc(r.status_badge)}</span></span>
       </div>`;
     }).join("");
     document.querySelectorAll(".stream-row").forEach(el => {
-      el.onclick = () => {
-        selectedKey = el.dataset.jumpKey;
-        openRecordIds = new Set([el.dataset.jumpRid]);
-        viewMode = "inspector";
-        updateViewMode();
-        render();
-      };
+      el.onclick = () => { selectedKey = el.dataset.jumpKey; openRecordIds = new Set([el.dataset.jumpRid]); viewMode = "inspector"; updateViewMode(); render(); };
     });
   }
 
@@ -935,124 +956,70 @@
     $("streamPane").style.display = viewMode === "stream" ? "block" : "none";
   }
 
-  // Event bindings
-  document.querySelectorAll("#filterBar .chip").forEach(btn => {
-    btn.onclick = () => { filterProv = btn.dataset.prov; render(); };
-  });
+  document.querySelectorAll("#filterBar .chip").forEach(b => { b.onclick = () => { filterProv = b.dataset.prov; render(); }; });
   $("searchBox").oninput = (e) => { searchQuery = e.target.value; render(); };
   $("viewInspector").onclick = () => { viewMode = "inspector"; updateViewMode(); render(); };
   $("viewStream").onclick = () => { viewMode = "stream"; updateViewMode(); render(); };
-  $("btnExpandAll").onclick = () => {
-    allExpanded = !allExpanded;
-    $("btnExpandAll").textContent = allExpanded ? "Collapse all (e)" : "Expand all (e)";
-    render();
-  };
+  $("btnExpandAll").onclick = () => { allExpanded = !allExpanded; $("btnExpandAll").textContent = allExpanded ? "Collapse all (e)" : "Expand all (e)"; render(); };
   $("btnTheme").onclick = () => {
-    const isDark = document.documentElement.dataset.theme === "dark";
-    if (isDark) { delete document.documentElement.dataset.theme; localStorage.setItem("tb_theme", "light"); $("btnTheme").textContent = "🌙"; }
+    if (document.documentElement.dataset.theme === "dark") { delete document.documentElement.dataset.theme; localStorage.setItem("tb_theme", "light"); $("btnTheme").textContent = "🌙"; }
     else { document.documentElement.dataset.theme = "dark"; localStorage.setItem("tb_theme", "dark"); $("btnTheme").textContent = "☀️"; }
   };
-  $("btnChime").onclick = () => {
-    chimeOn = !chimeOn;
-    localStorage.setItem("tb_chime", chimeOn ? "1" : "0");
-    $("btnChime").textContent = chimeOn ? "🔔" : "🔕";
-    $("btnChime").classList.toggle("active-toggle", chimeOn);
-    if (chimeOn) playBellChime(false);
-  };
+  $("btnChime").onclick = () => { chimeOn = !chimeOn; localStorage.setItem("tb_chime", chimeOn ? "1" : "0"); $("btnChime").textContent = chimeOn ? "🔔" : "🔕"; $("btnChime").classList.toggle("active-toggle", chimeOn); if (chimeOn) playBellChime(false); };
   $("btnHelp").onclick = () => $("helpModal").classList.add("open");
-  $("btnCopyTid").onclick = () => {
-    navigator.clipboard.writeText($("selectedTid").textContent);
-    $("btnCopyTid").textContent = "Copied";
-    setTimeout(() => { $("btnCopyTid").textContent = "Copy ID"; }, 1200);
-  };
+  $("btnCopyTid").onclick = () => { navigator.clipboard.writeText($("selectedTid").textContent); $("btnCopyTid").textContent = "Copied"; setTimeout(() => { $("btnCopyTid").textContent = "Copy ID"; }, 1200); };
   $("btnObsToggle").onclick = async () => {
-    if (snapshot?.observer?.active) {
-      await fetch("/api/v1/observer/stop", { method: "POST", headers: apiHeaders });
-    } else {
-      const m = parseInt($("obsDuration").value, 10);
-      await fetch("/api/v1/observer/start", { method: "POST", headers: apiHeaders, body: JSON.stringify({ duration_minutes: m > 0 ? m : null }) });
-    }
+    if (snapshot?.observer?.active) await fetch("/api/v1/observer/stop", { method: "POST", headers: apiHeaders });
+    else { const m = parseInt($("obsDuration").value, 10); await fetch("/api/v1/observer/start", { method: "POST", headers: apiHeaders, body: JSON.stringify({ duration_minutes: m > 0 ? m : null }) }); }
+  };
+  $("btnTestWire").onclick = async () => {
+    const res = await (await fetch("/api/v1/observer/test-wire", { method: "POST", headers: apiHeaders })).json();
+    if (res.thread_id) { filterProv = "all"; selectedKey = `codex:${res.thread_id}`; viewMode = "inspector"; updateViewMode(); }
   };
   $("btnToggleEnv").onclick = async () => {
-    const panel = $("obsEnvPanel");
-    panel.classList.toggle("open");
+    const panel = $("obsEnvPanel"); panel.classList.toggle("open");
     if (!envLoaded && panel.classList.contains("open")) {
       const data = await (await fetch("/api/v1/observer/env", { headers: apiHeaders })).json();
-      $("envPs").textContent = data.powershell;
-      $("envSh").textContent = data.bash;
-      $("envMitm").textContent = data.mitmproxy;
-      envLoaded = true;
+      $("envPs").textContent = data.powershell; $("envSh").textContent = data.bash; $("envMitm").textContent = data.mitmproxy; envLoaded = true;
     }
   };
   $("btnExportJsonl").onclick = () => {
-    const t = (snapshot?.threads || []).find(x => threadKey(x) === selectedKey);
-    if (!t) return;
+    const t = (snapshot?.threads || []).find(x => threadKey(x) === selectedKey); if (!t) return;
     const blob = new Blob((t.recent_responses || []).map(r => JSON.stringify(r.sanitized_json) + "\n"), { type: "application/x-ndjson" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `thread-bell-${t.provider}-${t.short_id.replace(/[^a-z0-9]/gi,"")}.jsonl`;
-    a.click();
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `thread-bell-${t.provider}-${t.short_id.replace(/[^a-z0-9]/gi,"")}.jsonl`; a.click();
   };
   $("btnAlerts").onclick = () => {
     const alerts = snapshot?.alerts || [];
     $("alertsBody").innerHTML = alerts.length ? alerts.map(a => `
       <div class="alert-item ${a.kind === "stuck" || a.kind === "rate_limited" ? "urgent" : ""}">
-        <div>
-          <strong>${esc(provName(a.provider))} · ${esc(a.kind.replace("_"," "))}</strong>
-          <div style="font-size:12.5px">${esc(a.detail)}</div>
-          <div style="font-size:11.5px;color:var(--subtle)">${esc(fmtTime(a.timestamp))} · ${esc(a.title)}</div>
-        </div>
+        <div><strong>${esc(provName(a.provider))} · ${esc(a.kind.replace("_"," "))}</strong><div style="font-size:12.5px">${esc(a.detail)}</div><div style="font-size:11.5px;color:var(--subtle)">${esc(fmtTime(a.timestamp))} · ${esc(a.title)}</div></div>
         ${a.acknowledged ? `<span class="pill pill-ok">Ack</span>` : `<button class="btn btn-sm" data-ack="${esc(a.id)}">Ack</button>`}
       </div>`).join("") : `<div class="empty">No alerts fired yet.</div>`;
-    document.querySelectorAll("[data-ack]").forEach(b => {
-      b.onclick = async () => {
-        await fetch(`/api/v1/alerts/${encodeURIComponent(b.dataset.ack)}/ack`, { method: "POST", headers: apiHeaders });
-        b.replaceWith(Object.assign(document.createElement("span"), { className: "pill pill-ok", textContent: "Ack" }));
-      };
-    });
+    document.querySelectorAll("[data-ack]").forEach(b => { b.onclick = async () => { await fetch(`/api/v1/alerts/${encodeURIComponent(b.dataset.ack)}/ack`, { method: "POST", headers: apiHeaders }); b.replaceWith(Object.assign(document.createElement("span"), { className: "pill pill-ok", textContent: "Ack" })); }; });
     $("alertsModal").classList.add("open");
   };
-  $("btnTestAlert").onclick = async () => {
-    if (chimeOn) playBellChime(true);
-    await fetch("/api/v1/alerts/test", { method: "POST", headers: apiHeaders });
-  };
+  document.querySelectorAll("[data-snooze]").forEach(b => {
+    b.onclick = async () => { await fetch("/api/v1/alerts/snooze", { method: "POST", headers: apiHeaders, body: JSON.stringify({ minutes: parseInt(b.dataset.snooze, 10) }) }); };
+  });
+  $("btnTestAlert").onclick = async () => { if (chimeOn) playBellChime(true); await fetch("/api/v1/alerts/test", { method: "POST", headers: apiHeaders }); };
   $("btnSettings").onclick = () => {
     const s = snapshot?.settings || {};
-    $("s_codex").checked = !!s.codex;
-    $("s_claude").checked = !!s.claude;
-    $("s_agy").checked = !!s.antigravity;
-    $("s_sound").checked = !!s.sound;
-    $("s_stuck").checked = !!s.alert_on_stuck;
-    $("s_rl").checked = !!s.alert_on_rate_limit;
-    $("s_done").checked = !!s.alert_on_complete;
-    $("s_tw").value = s.thinking_warn_secs ?? 90;
-    $("s_ts").value = s.thinking_stuck_secs ?? 180;
-    $("s_ow").value = s.tool_warn_secs ?? 180;
-    $("s_os").value = s.tool_stuck_secs ?? 360;
-    $("s_mc").value = s.min_complete_alert_secs ?? 60;
-    $("s_lan").checked = !!s.lan_sync_enabled;
-    $("s_webhook").value = s.alert_webhook_url || "";
+    $("s_codex").checked = !!s.codex; $("s_claude").checked = !!s.claude; $("s_agy").checked = !!s.antigravity;
+    $("s_sound").checked = !!s.sound; $("s_stuck").checked = !!s.alert_on_stuck; $("s_rl").checked = !!s.alert_on_rate_limit; $("s_done").checked = !!s.alert_on_complete;
+    $("s_tw").value = s.thinking_warn_secs ?? 90; $("s_ts").value = s.thinking_stuck_secs ?? 180;
+    $("s_ow").value = s.tool_warn_secs ?? 180; $("s_os").value = s.tool_stuck_secs ?? 360; $("s_mc").value = s.min_complete_alert_secs ?? 60;
+    $("s_lan").checked = !!s.lan_sync_enabled; $("s_webhook").value = s.alert_webhook_url || "";
     $("settingsModal").classList.add("open");
   };
   $("btnSaveSettings").onclick = async () => {
     const payload = {
-      codex: $("s_codex").checked,
-      claude: $("s_claude").checked,
-      antigravity: $("s_agy").checked,
-      sound: $("s_sound").checked,
-      alert_on_stuck: $("s_stuck").checked,
-      alert_on_suspect_stall: false,
-      alert_on_rate_limit: $("s_rl").checked,
-      alert_on_error: $("s_rl").checked,
-      alert_on_complete: $("s_done").checked,
-      thinking_warn_secs: parseInt($("s_tw").value, 10) || 90,
-      thinking_stuck_secs: parseInt($("s_ts").value, 10) || 180,
-      tool_warn_secs: parseInt($("s_ow").value, 10) || 180,
-      tool_stuck_secs: parseInt($("s_os").value, 10) || 360,
-      min_complete_alert_secs: parseInt($("s_mc").value, 10) || 60,
-      auto_select_new_chats: true,
-      lan_sync_enabled: $("s_lan").checked,
-      alert_webhook_url: $("s_webhook").value.trim() || null,
+      codex: $("s_codex").checked, claude: $("s_claude").checked, antigravity: $("s_agy").checked, sound: $("s_sound").checked,
+      alert_on_stuck: $("s_stuck").checked, alert_on_suspect_stall: false, alert_on_rate_limit: $("s_rl").checked,
+      alert_on_error: $("s_rl").checked, alert_on_complete: $("s_done").checked,
+      thinking_warn_secs: parseInt($("s_tw").value, 10) || 90, thinking_stuck_secs: parseInt($("s_ts").value, 10) || 180,
+      tool_warn_secs: parseInt($("s_ow").value, 10) || 180, tool_stuck_secs: parseInt($("s_os").value, 10) || 360,
+      min_complete_alert_secs: parseInt($("s_mc").value, 10) || 60, auto_select_new_chats: true,
+      lan_sync_enabled: $("s_lan").checked, alert_webhook_url: $("s_webhook").value.trim() || null,
     };
     await fetch("/api/v1/settings", { method: "POST", headers: apiHeaders, body: JSON.stringify(payload) });
     $("settingsModal").classList.remove("open");
@@ -1061,44 +1028,32 @@
     $("pairingModal").classList.add("open");
     const p = await (await fetch("/api/v1/pairing", { headers: apiHeaders })).json();
     const hostUrl = p.lan_ip ? `http://${p.lan_ip}:${p.port}` : p.local_url;
+    const pwaUrl = p.lan_url || p.local_url;
     const deepLink = `threadbell://pair?host=${encodeURIComponent(hostUrl)}&token=${encodeURIComponent(p.token)}`;
-    $("pairingBody").innerHTML = `
-      <div class="field-row" style="flex-direction:column;align-items:stretch">
-        <div class="field-label">Desktop host</div>
-        <div class="pair-code">${esc(p.host)} (port ${p.port})</div>
-      </div>
-      <div class="field-row" style="flex-direction:column;align-items:stretch">
-        <div class="field-label">Bearer pairing token</div>
-        <div class="pair-code">${esc(p.token)}</div>
-      </div>
-      <div class="field-row" style="flex-direction:column;align-items:stretch">
-        <div class="field-label">One-tap iOS / Android deep link</div>
-        <div class="pair-code">${esc(deepLink)}</div>
-        <div style="margin-top:6px;display:flex;gap:6px">
-          <button class="btn btn-sm btn-primary" id="btnCopyDeep">Copy deep link</button>
-          <button class="btn btn-sm" id="btnCopyLan">Copy PWA URL</button>
+    const renderPair = (mode) => {
+      const target = mode === "native" ? deepLink : pwaUrl;
+      const svg = QR.toSvg(target, 196);
+      $("pairingBody").innerHTML = `
+        <div style="display:flex;justify-content:center;margin-bottom:8px">
+          <div class="seg"><button id="qrPwa" class="${mode === "pwa" ? "active" : ""}">Mobile PWA URL</button><button id="qrNat" class="${mode === "native" ? "active" : ""}">Native App Deep Link</button></div>
         </div>
-      </div>
-      <div class="field-row" style="flex-direction:column;align-items:stretch">
-        <div class="field-label">Mobile PWA URL (same Wi-Fi or Tailscale)</div>
-        <div class="pair-code">${esc(p.lan_url || p.local_url)}</div>
-      </div>
-      <p style="font-size:11.5px;margin:8px 0 0">Tip: run <code>thread-bell --bind-lan</code> (or enable LAN sync in Settings and restart) to accept connections from your phone.</p>`;
-    $("btnCopyDeep").onclick = () => { navigator.clipboard.writeText(deepLink); $("btnCopyDeep").textContent = "Copied!"; };
-    $("btnCopyLan").onclick = () => { navigator.clipboard.writeText(p.lan_url || p.local_url); $("btnCopyLan").textContent = "Copied!"; };
+        <div class="qr-box">${svg || `<span style="color:#555;font-size:12px">QR unavailable for URL length</span>`}<span style="font-size:11px;color:#52645d">Scan with iPhone or Android camera</span></div>
+        <div class="field-row" style="flex-direction:column;align-items:stretch"><div class="field-label">Desktop host</div><div class="pair-code">${esc(p.host)} (port ${p.port})</div></div>
+        <div class="field-row" style="flex-direction:column;align-items:stretch"><div class="field-label">Bearer pairing token</div><div class="pair-code">${esc(p.token)}</div></div>
+        <div class="field-row" style="flex-direction:column;align-items:stretch"><div class="field-label">${mode === "native" ? "Deep link" : "PWA URL"}</div><div class="pair-code">${esc(target)}</div>
+          <div style="margin-top:6px;display:flex;gap:6px"><button class="btn btn-sm btn-primary" id="btnCopyTarget">Copy</button></div>
+        </div>`;
+      $("qrPwa").onclick = () => renderPair("pwa");
+      $("qrNat").onclick = () => renderPair("native");
+      $("btnCopyTarget").onclick = () => { navigator.clipboard.writeText(target); $("btnCopyTarget").textContent = "Copied!"; };
+    };
+    renderPair("pwa");
   };
-  document.querySelectorAll("[data-close]").forEach(b => {
-    b.onclick = () => $(b.dataset.close).classList.remove("open");
-  });
+  document.querySelectorAll("[data-close]").forEach(b => { b.onclick = () => $(b.dataset.close).classList.remove("open"); });
 
-  // Keyboard shortcuts
   document.addEventListener("keydown", (e) => {
     const tag = (e.target.tagName || "").toLowerCase();
-    if (e.key === "Escape") {
-      document.querySelectorAll(".modal-bg.open").forEach(m => m.classList.remove("open"));
-      if (searchQuery) { searchQuery = ""; $("searchBox").value = ""; render(); }
-      return;
-    }
+    if (e.key === "Escape") { document.querySelectorAll(".modal-bg.open").forEach(m => m.classList.remove("open")); if (searchQuery) { searchQuery = ""; $("searchBox").value = ""; render(); } return; }
     if (tag === "input" || tag === "select" || tag === "textarea") return;
     if (e.key === "/") { e.preventDefault(); $("searchBox").focus(); }
     else if (e.key === "d") $("btnTheme").click();
@@ -1106,17 +1061,13 @@
     else if (e.key === "e") $("btnExpandAll").click();
     else if (e.key === "?") $("helpModal").classList.add("open");
     else if (e.key === "j" || e.key === "k") {
-      const list = filteredThreads();
-      if (!list.length) return;
+      const list = filteredThreads(); if (!list.length) return;
       const idx = Math.max(0, list.findIndex(t => threadKey(t) === selectedKey));
       const next = e.key === "j" ? Math.min(list.length - 1, idx + 1) : Math.max(0, idx - 1);
-      selectedKey = threadKey(list[next]);
-      openRecordIds.clear();
-      render();
+      selectedKey = threadKey(list[next]); openRecordIds.clear(); render();
     }
   });
 
-  // Live SSE with bell chime on newly arrived alerts
   function connectSse() {
     const url = authToken ? `/api/v1/events?token=${encodeURIComponent(authToken)}` : "/api/v1/events";
     const es = new EventSource(url);
@@ -1125,15 +1076,10 @@
       try {
         snapshot = JSON.parse(ev.data);
         const alerts = snapshot.alerts || [];
-        if (!alertsInitialized) {
-          alerts.forEach(a => seenAlertIds.add(a.id));
-          alertsInitialized = true;
-        } else {
+        if (!alertsInitialized) { alerts.forEach(a => seenAlertIds.add(a.id)); alertsInitialized = true; }
+        else {
           const fresh = alerts.filter(a => !seenAlertIds.has(a.id));
-          if (fresh.length) {
-            fresh.forEach(a => seenAlertIds.add(a.id));
-            if (chimeOn) playBellChime(fresh.some(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error"));
-          }
+          if (fresh.length) { fresh.forEach(a => seenAlertIds.add(a.id)); if (chimeOn) playBellChime(fresh.some(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error")); }
         }
         const deepTid = qs.get("thread");
         if (deepTid && !selectedKey) {
@@ -1143,11 +1089,7 @@
         render();
       } catch (_) {}
     });
-    es.onerror = () => {
-      $("connDot").className = "conn-dot off";
-      es.close();
-      setTimeout(connectSse, 2500);
-    };
+    es.onerror = () => { $("connDot").className = "conn-dot off"; es.close(); setTimeout(connectSse, 2500); };
   }
   connectSse();
   setInterval(() => { if (snapshot) render(); }, 1000);

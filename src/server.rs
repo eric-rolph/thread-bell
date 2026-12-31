@@ -2,12 +2,12 @@
 
 use crate::platform;
 use crate::store::{self, PersistedConfig};
+use axum::Router;
 use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{Html, IntoResponse, Json};
 use axum::routing::{get, post};
-use axum::Router;
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::convert::Infallible;
@@ -16,8 +16,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use thread_bell_core::messages;
-use thread_bell_core::model::{AlertEvent, AlertSettings, ObserverMode, ResponseRecord, TrackerSnapshot, TrackerState};
-use thread_bell_core::parsers::wire::{WireIngestPayload, parse_wire_payload};
+use thread_bell_core::model::{
+    AlertEvent, AlertSettings, ObserverMode, Provider, ResponseRecord, ThreadSummary,
+    TrackerSnapshot, TrackerState,
+};
+use thread_bell_core::parsers::wire::{EventFlagCount, WireIngestPayload, parse_wire_payload};
+use thread_bell_core::report;
 use tokio::sync::{RwLock, broadcast};
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::BroadcastStream;
@@ -86,6 +90,36 @@ impl AppShared {
         s.observer.filter_errors = s.observer.filter_errors.saturating_add(1);
     }
 
+    pub async fn record_proxy_hit(&self, target_url: &str) {
+        let host = target_url
+            .split("://")
+            .nth(1)
+            .unwrap_or(target_url)
+            .split('/')
+            .next()
+            .unwrap_or(target_url)
+            .to_string();
+        let mut s = self.state.write().await;
+        s.observer.requests_proxied = s.observer.requests_proxied.saturating_add(1);
+        s.observer.last_intercepted_at = Some(Utc::now());
+        s.observer.last_intercepted_host = Some(host);
+    }
+
+    pub async fn change_active_ws(&self, delta: i64) {
+        let mut s = self.state.write().await;
+        if delta > 0 {
+            s.observer.active_ws_connections = s
+                .observer
+                .active_ws_connections
+                .saturating_add(delta as u64);
+        } else {
+            s.observer.active_ws_connections = s
+                .observer
+                .active_ws_connections
+                .saturating_sub((-delta) as u64);
+        }
+    }
+
     pub async fn dispatch_alerts(&self, alerts: &[AlertEvent]) {
         if alerts.is_empty() {
             return;
@@ -108,7 +142,14 @@ impl AppShared {
                         let _ = client
                             .post(&url)
                             .header("Title", toast.title)
-                            .header("Priority", if alerts_owned.iter().any(|a| a.kind.is_urgent()) { "high" } else { "default" })
+                            .header(
+                                "Priority",
+                                if alerts_owned.iter().any(|a| a.kind.is_urgent()) {
+                                    "high"
+                                } else {
+                                    "default"
+                                },
+                            )
                             .body(toast.body)
                             .send()
                             .await;
@@ -140,16 +181,37 @@ pub fn build_router(shared: AppShared) -> Router {
         .route("/api/v1/observer/start", post(observer_start_handler))
         .route("/api/v1/observer/stop", post(observer_stop_handler))
         .route("/api/v1/observer/env", get(observer_env_handler))
+        .route(
+            "/api/v1/observer/test-wire",
+            post(observer_test_wire_handler),
+        )
         .route("/api/v1/settings", post(settings_handler))
         .route("/api/v1/alerts/test", post(alert_test_handler))
+        .route("/api/v1/alerts/snooze", post(alert_snooze_handler))
         .route("/api/v1/alerts/{id}/ack", post(alert_ack_handler))
+        .route(
+            "/api/v1/threads/{provider}/{thread_id}/watch",
+            post(thread_watch_handler),
+        )
+        .route(
+            "/api/v1/threads/{provider}/{thread_id}/mute",
+            post(thread_mute_handler),
+        )
+        .route(
+            "/api/v1/threads/{provider}/{thread_id}/report",
+            get(thread_report_handler),
+        )
         .route("/api/v1/ingest/wire", post(ingest_wire_handler))
         .route("/api/v1/pairing", get(pairing_handler))
         .with_state(shared)
 }
 
 pub async fn run_server(shared: AppShared, bind_lan: bool) -> Result<(), String> {
-    let ip = if bind_lan { [0, 0, 0, 0] } else { [127, 0, 0, 1] };
+    let ip = if bind_lan {
+        [0, 0, 0, 0]
+    } else {
+        [127, 0, 0, 1]
+    };
     let addr = SocketAddr::from((ip, shared.port));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -176,7 +238,9 @@ async fn is_authorized(
     }
     let expected = shared.config.read().await.pairing_token.clone();
     if let Some(auth) = headers.get("authorization").and_then(|v| v.to_str().ok())
-        && let Some(tok) = auth.strip_prefix("Bearer ").or_else(|| auth.strip_prefix("bearer "))
+        && let Some(tok) = auth
+            .strip_prefix("Bearer ")
+            .or_else(|| auth.strip_prefix("bearer "))
         && tok.trim() == expected
     {
         return true;
@@ -241,7 +305,9 @@ async fn events_sse_handler(
     });
     let rx = shared.updates_tx.subscribe();
     let updates = BroadcastStream::new(rx).filter_map(|res| match res {
-        Ok(json) => Some(Ok::<_, Infallible>(Event::default().event("snapshot").data(json))),
+        Ok(json) => Some(Ok::<_, Infallible>(
+            Event::default().event("snapshot").data(json),
+        )),
         Err(_) => None,
     });
     let stream = initial.chain(updates);
@@ -334,7 +400,9 @@ async fn settings_handler(
         let _ = store::save(&shared.data_dir, &cfg);
     }
     shared.broadcast_snapshot().await;
-    Ok(Json(serde_json::json!({ "ok": true, "settings": new_settings })))
+    Ok(Json(
+        serde_json::json!({ "ok": true, "settings": new_settings }),
+    ))
 }
 
 async fn alert_test_handler(
@@ -370,6 +438,184 @@ async fn alert_ack_handler(
     Ok(Json(serde_json::json!({ "ok": ok })))
 }
 
+#[derive(Deserialize)]
+struct SnoozeBody {
+    minutes: u32,
+}
+
+async fn alert_snooze_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<SnoozeBody>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let until = (body.minutes > 0).then(|| Utc::now() + Duration::minutes(body.minutes as i64));
+    shared.state.write().await.snoozed_until = until;
+    shared.broadcast_snapshot().await;
+    Ok(Json(
+        serde_json::json!({ "ok": true, "snoozed_until": until }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct WatchBody {
+    watched: bool,
+}
+
+async fn thread_watch_handler(
+    State(shared): State<AppShared>,
+    Path((prov_str, thread_id)): Path<(String, String)>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<WatchBody>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let provider = Provider::parse(&prov_str).ok_or(StatusCode::BAD_REQUEST)?;
+    let watched_list: Vec<String> = {
+        let mut s = shared.state.write().await;
+        s.set_watched(provider, &thread_id, body.watched);
+        s.watched_threads.iter().cloned().collect()
+    };
+    {
+        let mut cfg = shared.config.write().await;
+        cfg.watched_threads = watched_list;
+        let _ = store::save(&shared.data_dir, &cfg);
+    }
+    shared.broadcast_snapshot().await;
+    Ok(Json(
+        serde_json::json!({ "ok": true, "watched": body.watched }),
+    ))
+}
+
+#[derive(Deserialize)]
+struct MuteBody {
+    muted: bool,
+}
+
+async fn thread_mute_handler(
+    State(shared): State<AppShared>,
+    Path((prov_str, thread_id)): Path<(String, String)>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<MuteBody>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let provider = Provider::parse(&prov_str).ok_or(StatusCode::BAD_REQUEST)?;
+    let muted_list: Vec<String> = {
+        let mut s = shared.state.write().await;
+        s.set_muted(provider, &thread_id, body.muted);
+        s.muted_threads.iter().cloned().collect()
+    };
+    {
+        let mut cfg = shared.config.write().await;
+        cfg.muted_threads = muted_list;
+        let _ = store::save(&shared.data_dir, &cfg);
+    }
+    shared.broadcast_snapshot().await;
+    Ok(Json(serde_json::json!({ "ok": true, "muted": body.muted })))
+}
+
+async fn thread_report_handler(
+    State(shared): State<AppShared>,
+    Path((prov_str, thread_id)): Path<(String, String)>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Result<impl IntoResponse, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, q.token.as_deref()).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let provider = Provider::parse(&prov_str).ok_or(StatusCode::BAD_REQUEST)?;
+    let key = ThreadSummary::key(provider, &thread_id);
+    let now = Utc::now();
+    let md = {
+        let s = shared.state.read().await;
+        let t = s.threads.get(&key).ok_or(StatusCode::NOT_FOUND)?;
+        report::render_thread_report(t, now)
+    };
+    Ok(([("content-type", "text/markdown; charset=utf-8")], md))
+}
+
+async fn observer_test_wire_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let now_ms = Utc::now().timestamp_millis();
+    let mut hdrs = std::collections::BTreeMap::new();
+    hdrs.insert("x-codex-safety-buffering-enabled".into(), "true".into());
+    hdrs.insert(
+        "x-codex-safety-buffering-faster-model".into(),
+        "gpt-6-luna".into(),
+    );
+    hdrs.insert(
+        "server-timing".into(),
+        "total;dur=1842.5, pre_inference;dur=44.2".into(),
+    );
+    hdrs.insert(
+        "authorization".into(),
+        "Bearer synthetic-dummy-stripped".into(),
+    );
+    let payload = WireIngestPayload {
+        provider: "codex".into(),
+        thread_id: Some("wire-self-test".into()),
+        turn_id: Some(format!("test-{now_ms}")),
+        response_id: Some(format!("resp_test_{now_ms}")),
+        request_model: Some("gpt-6.3-astra".into()),
+        response_model: Some("gpt-6.3-astra".into()),
+        matched_by: Some("synthetic_wire_test".into()),
+        status_badge: Some("Synthetic test".into()),
+        status_code: Some(200),
+        connection_reused: Some(true),
+        request_start_ms: Some(now_ms),
+        headers: hdrs,
+        event_counts: vec![
+            EventFlagCount {
+                event: "response.created".into(),
+                flag: "safety_buffering".into(),
+                value: serde_json::json!(false),
+                count: 1,
+            },
+            EventFlagCount {
+                event: "response.in_progress".into(),
+                flag: "safety_buffering".into(),
+                value: serde_json::json!(false),
+                count: 1,
+            },
+            EventFlagCount {
+                event: "response.output_text.delta".into(),
+                flag: "safety_buffering".into(),
+                value: serde_json::json!(false),
+                count: 42,
+            },
+            EventFlagCount {
+                event: "response.completed".into(),
+                flag: "safety_buffering".into(),
+                value: serde_json::json!(false),
+                count: 1,
+            },
+        ],
+        ..Default::default()
+    };
+    let seq = shared.wire_seq.fetch_add(1, Ordering::Relaxed);
+    let rec = parse_wire_payload(payload, seq);
+    let rec_id = rec.id.clone();
+    let tid = shared.ingest_record(rec).await;
+    Ok(Json(
+        serde_json::json!({ "ok": true, "id": rec_id, "thread_id": tid }),
+    ))
+}
+
 async fn ingest_wire_handler(
     State(shared): State<AppShared>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -383,7 +629,9 @@ async fn ingest_wire_handler(
     let rec = parse_wire_payload(payload, seq);
     let rec_id = rec.id.clone();
     let tid = shared.ingest_record(rec).await;
-    Ok(Json(serde_json::json!({ "ok": true, "id": rec_id, "thread_id": tid })))
+    Ok(Json(
+        serde_json::json!({ "ok": true, "id": rec_id, "thread_id": tid }),
+    ))
 }
 
 #[derive(Serialize)]
@@ -502,7 +750,13 @@ mod tests {
 
         let resp = app
             .clone()
-            .oneshot(req_with_addr("POST", "/api/v1/observer/stop", lo, None, None))
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/observer/stop",
+                lo,
+                None,
+                None,
+            ))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
@@ -536,7 +790,13 @@ mod tests {
 
         let resp = app
             .clone()
-            .oneshot(req_with_addr("POST", "/api/v1/ingest/wire", lo, None, Some(payload)))
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/ingest/wire",
+                lo,
+                None,
+                Some(payload),
+            ))
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
@@ -621,6 +881,89 @@ mod tests {
         .expect("stream ended early")
         .expect("chunk error");
         let chunk_str = String::from_utf8_lossy(&first);
-        assert!(chunk_str.contains("event: snapshot"), "unexpected SSE frame: {chunk_str}");
+        assert!(
+            chunk_str.contains("event: snapshot"),
+            "unexpected SSE frame: {chunk_str}"
+        );
+    }
+
+    #[tokio::test]
+    async fn watch_mute_snooze_test_wire_and_report_endpoints() {
+        let shared = test_shared("v1-token-1234567890");
+        let app = build_router(shared);
+        let lo: SocketAddr = "127.0.0.1:50005".parse().unwrap();
+
+        let test_w = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/observer/test-wire",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(test_w.status(), StatusCode::OK);
+
+        let watch = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/threads/codex/wire-self-test/watch",
+                lo,
+                None,
+                Some(serde_json::json!({ "watched": true })),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(watch.status(), StatusCode::OK);
+
+        let mute = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/threads/codex/wire-self-test/mute",
+                lo,
+                None,
+                Some(serde_json::json!({ "muted": true })),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(mute.status(), StatusCode::OK);
+
+        let snooze = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/alerts/snooze",
+                lo,
+                None,
+                Some(serde_json::json!({ "minutes": 15 })),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(snooze.status(), StatusCode::OK);
+
+        let rep = app
+            .oneshot(req_with_addr(
+                "GET",
+                "/api/v1/threads/codex/wire-self-test/report",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(rep.status(), StatusCode::OK);
+        let md = String::from_utf8(
+            to_bytes(rep.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(md.contains("Thread Bell Diagnostic Report"));
+        assert!(!md.contains("synthetic-dummy-stripped"));
     }
 }

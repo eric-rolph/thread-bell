@@ -51,7 +51,8 @@ pub fn register_app(data_dir: &Path) -> Result<()> {
     let icon = write_icon(data_dir);
     let key = CURRENT_USER.create(APP_KEY).map_err(text)?;
     key.set_string("DisplayName", "Thread Bell").map_err(text)?;
-    key.set_string("IconUri", icon.to_string_lossy().as_ref()).map_err(text)
+    key.set_string("IconUri", icon.to_string_lossy().as_ref())
+        .map_err(text)
 }
 
 fn write_icon(data_dir: &Path) -> PathBuf {
@@ -71,9 +72,13 @@ pub fn unregister_app() {
 
 pub fn show(toast: Toast) -> Result<()> {
     let document = XmlDocument::new().map_err(text)?;
-    document.LoadXml(&HSTRING::from(toast_xml(&toast))).map_err(text)?;
+    document
+        .LoadXml(&HSTRING::from(toast_xml(&toast)))
+        .map_err(text)?;
     let notification = ToastNotification::CreateToastNotification(&document).map_err(text)?;
-    notification.SetTag(&HSTRING::from(toast.tag)).map_err(text)?;
+    notification
+        .SetTag(&HSTRING::from(toast.tag))
+        .map_err(text)?;
     notifier()?.Show(&notification).map_err(text)?;
     if notifications_off() {
         return Err("notifications are turned off in Windows Settings".into());
@@ -127,7 +132,11 @@ fn toast_xml(toast: &Toast) -> String {
         }
         None => (String::new(), String::new()),
     };
-    let audio = if toast.silent { r#"<audio silent="true"/>"# } else { "" };
+    let audio = if toast.silent {
+        r#"<audio silent="true"/>"#
+    } else {
+        ""
+    };
     format!(
         r#"<toast{launch}><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text><text placement="attribution">{}</text></binding></visual>{action}{audio}</toast>"#,
         escape(&toast.title),
@@ -153,11 +162,23 @@ fn escape(value: &str) -> String {
 }
 
 pub fn open_url(url: &str) {
-    unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL) };
+    unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(url),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
 }
 
 fn run_command() -> Result<String> {
-    Ok(format!("\"{}\"", std::env::current_exe().map_err(text)?.display()))
+    Ok(format!(
+        "\"{}\"",
+        std::env::current_exe().map_err(text)?.display()
+    ))
 }
 
 fn startup_task(change: Option<bool>) -> Result<StartupTaskState> {
@@ -177,14 +198,20 @@ fn startup_task(change: Option<bool>) -> Result<StartupTaskState> {
 pub fn starts_at_login() -> bool {
     if packaged() {
         let state = startup_task(None);
-        return matches!(state, Ok(StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy));
+        return matches!(
+            state,
+            Ok(StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy)
+        );
     }
     matches!((startup_entry(), run_command()), (Some(entry), Ok(ours)) if entry == ours)
         && !turned_off_in_windows()
 }
 
 fn startup_entry() -> Option<String> {
-    CURRENT_USER.open(RUN_KEY).and_then(|key| key.get_string(RUN_VALUE)).ok()
+    CURRENT_USER
+        .open(RUN_KEY)
+        .and_then(|key| key.get_string(RUN_VALUE))
+        .ok()
 }
 
 fn turned_off_in_windows() -> bool {
@@ -219,7 +246,11 @@ pub fn set_start_at_login(enabled: bool) -> Result<()> {
     }
     if enabled {
         write_startup_entry()?;
-        return if turned_off_in_windows() { Err(STARTUP_HINT.into()) } else { Ok(()) };
+        return if turned_off_in_windows() {
+            Err(STARTUP_HINT.into())
+        } else {
+            Ok(())
+        };
     }
     let key = CURRENT_USER.create(RUN_KEY).map_err(text)?;
     if key.get_string(RUN_VALUE).is_ok() {
@@ -251,6 +282,9 @@ mod tests {
             .map(|n| n.text().unwrap())
             .collect();
         assert_eq!(texts.len(), 3);
-        XmlDocument::new().unwrap().LoadXml(&HSTRING::from(xml)).unwrap();
+        XmlDocument::new()
+            .unwrap()
+            .LoadXml(&HSTRING::from(xml))
+            .unwrap();
     }
 }

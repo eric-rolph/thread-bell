@@ -184,7 +184,10 @@ mod tests {
         assert!(t.body.contains("gpt-6.3-astra"));
         assert_eq!(t.tag, "codex-stuck");
 
-        let b = AlertEvent { provider: Provider::Claude, ..a.clone() };
+        let b = AlertEvent {
+            provider: Provider::Claude,
+            ..a.clone()
+        };
         let batch = from_alerts(&[a, b], "http://127.0.0.1:17840").unwrap();
         assert_eq!(batch.title, "2 urgent alerts (2 total)");
         assert_eq!(batch.tag, "thread-bell-batch");

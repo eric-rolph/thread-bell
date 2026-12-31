@@ -76,11 +76,26 @@ struct LiveThreadsView: View {
                                         Text(verdict).font(.caption2.bold())
                                             .foregroundStyle(t.verdictLevel == "stuck" ? .red : .secondary)
                                     }
+                                    if let diag = t.stuckDiagnosis {
+                                        Text(diag.summary).font(.caption).foregroundStyle(.orange)
+                                    }
                                     Text(t.title).font(.subheadline).lineLimit(1)
                                     Text("\(t.shortId) · \(t.capturedCount) captured").font(.caption.monospaced()).foregroundStyle(.secondary)
                                 }
                             }
                             .buttonStyle(.plain)
+                            .swipeActions(edge: .trailing) {
+                                Button(t.muted == true ? "Unmute" : "Mute") {
+                                    Task { await client.setMute(provider: t.provider, threadId: t.threadId, muted: t.muted != true) }
+                                }
+                                .tint(.orange)
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button(t.watched == true ? "Unwatch" : "Watch") {
+                                    Task { await client.setWatch(provider: t.provider, threadId: t.threadId, watched: t.watched != true) }
+                                }
+                                .tint(.green)
+                            }
                         }
                     }
                 }

@@ -16,7 +16,9 @@ pub struct AntigravityCollector {
 
 impl AntigravityCollector {
     pub fn poll(&mut self, state: &mut TrackerState) {
-        let Some(dir) = platform::antigravity_dir() else { return };
+        let Some(dir) = platform::antigravity_dir() else {
+            return;
+        };
         if !dir.exists() {
             return;
         }
@@ -52,7 +54,17 @@ impl AntigravityCollector {
                 return;
             };
             for row in rows.flatten() {
-                let (cid, title, step_count, status, lmt_raw, workspace_uris, parent_cid, nfi, killed) = row;
+                let (
+                    cid,
+                    title,
+                    step_count,
+                    status,
+                    lmt_raw,
+                    workspace_uris,
+                    parent_cid,
+                    nfi,
+                    killed,
+                ) = row;
                 let lmt = parse_timestamp(&lmt_raw).unwrap_or(now);
                 let summary = AntigravitySummaryRow {
                     conversation_id: cid.clone(),
@@ -146,7 +158,8 @@ fn apply_agy_event(state: &mut TrackerState, ev: AntigravityEvent, _now: DateTim
             {
                 t.latency_history_ms.push((ms * 10.0).round() / 10.0);
                 if t.latency_history_ms.len() > thread_bell_core::model::MAX_LATENCY_HISTORY {
-                    let overflow = t.latency_history_ms.len() - thread_bell_core::model::MAX_LATENCY_HISTORY;
+                    let overflow =
+                        t.latency_history_ms.len() - thread_bell_core::model::MAX_LATENCY_HISTORY;
                     t.latency_history_ms.drain(0..overflow);
                 }
             }
@@ -159,8 +172,20 @@ fn apply_agy_event(state: &mut TrackerState, ev: AntigravityEvent, _now: DateTim
                 t.phase_detail = format!("step-{step_index} exit {code}");
             }
         }
-        AntigravityEvent::Signal { conversation_id, kind, detail, timestamp } => {
-            state.record_signal(Provider::Antigravity, &conversation_id, None, kind, detail, timestamp);
+        AntigravityEvent::Signal {
+            conversation_id,
+            kind,
+            detail,
+            timestamp,
+        } => {
+            state.record_signal(
+                Provider::Antigravity,
+                &conversation_id,
+                None,
+                kind,
+                detail,
+                timestamp,
+            );
         }
     }
 }

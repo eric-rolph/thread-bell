@@ -76,7 +76,9 @@ pub fn redact_secrets(input: &str) -> String {
     }
 
     // Token prefix scrubber
-    const KEY_PREFIXES: &[&str] = &["sk-ant-", "sk-proj-", "sk-", "AIza", "ghp_", "gho_", "ghu_", "xoxb-", "xoxp-"];
+    const KEY_PREFIXES: &[&str] = &[
+        "sk-ant-", "sk-proj-", "sk-", "AIza", "ghp_", "gho_", "ghu_", "xoxb-", "xoxp-",
+    ];
     let chars = s.as_bytes();
     while i < chars.len() {
         let slice = &s[i..];
@@ -123,7 +125,9 @@ pub fn parse_server_timing(header: &str) -> (TimingBreakdown, Vec<MetadataRow>) 
     let mut rows = Vec::new();
     for entry in header.split(',') {
         let mut parts = entry.split(';').map(str::trim);
-        let Some(name) = parts.next().filter(|s| !s.is_empty()) else { continue };
+        let Some(name) = parts.next().filter(|s| !s.is_empty()) else {
+            continue;
+        };
         let mut dur_ms: Option<f64> = None;
         let mut desc: Option<String> = None;
         for param in parts {
@@ -178,8 +182,18 @@ mod tests {
         assert!(!clean.contains_key("cookie"));
         assert!(!clean.contains_key("x-api-key"));
         assert!(!clean.contains_key("x-antigravity-csrf-token"));
-        assert_eq!(clean.get("x-codex-safety-buffering-enabled").map(String::as_str), Some("true"));
-        assert_eq!(clean.get("x-codex-safety-buffering-faster-model").map(String::as_str), Some("gpt-6-luna"));
+        assert_eq!(
+            clean
+                .get("x-codex-safety-buffering-enabled")
+                .map(String::as_str),
+            Some("true")
+        );
+        assert_eq!(
+            clean
+                .get("x-codex-safety-buffering-faster-model")
+                .map(String::as_str),
+            Some("gpt-6-luna")
+        );
     }
 
     #[test]
@@ -194,7 +208,9 @@ mod tests {
 
     #[test]
     fn parses_server_timing_header() {
-        let (t, rows) = parse_server_timing("total;dur=3648.712, pre_inference;dur=48.808483, route;desc=\"edge\";dur=2.5");
+        let (t, rows) = parse_server_timing(
+            "total;dur=3648.712, pre_inference;dur=48.808483, route;desc=\"edge\";dur=2.5",
+        );
         assert_eq!(t.server_timing_total_ms, Some(3648.712));
         assert_eq!(t.pre_inference_ms, Some(48.808483));
         assert_eq!(rows.len(), 3);

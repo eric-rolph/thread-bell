@@ -78,6 +78,28 @@ final class TrackerClient {
         await refresh()
     }
 
+    func setWatch(provider: String, threadId: String, watched: Bool) async {
+        guard let base = normalizedBaseURL() else { return }
+        var req = URLRequest(url: base.appending(path: "/api/v1/threads/\(provider)/\(threadId)/watch"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !pairingToken.isEmpty { req.setValue("Bearer \(pairingToken)", forHTTPHeaderField: "Authorization") }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["watched": watched])
+        _ = try? await URLSession.shared.data(for: req)
+        await refresh()
+    }
+
+    func setMute(provider: String, threadId: String, muted: Bool) async {
+        guard let base = normalizedBaseURL() else { return }
+        var req = URLRequest(url: base.appending(path: "/api/v1/threads/\(provider)/\(threadId)/mute"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !pairingToken.isEmpty { req.setValue("Bearer \(pairingToken)", forHTTPHeaderField: "Authorization") }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["muted": muted])
+        _ = try? await URLSession.shared.data(for: req)
+        await refresh()
+    }
+
     private func deliver(_ note: Core.NotificationPayload) async {
         let content = UNMutableNotificationContent()
         content.title = note.title

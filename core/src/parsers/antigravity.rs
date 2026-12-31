@@ -1,6 +1,8 @@
 //! Parsers for Antigravity `conversation_summaries.db` rows and `transcript.jsonl` files.
 
-use crate::model::{AlertKind, MetadataRow, Provider, ResponseRecord, ThreadPhase, TimingBreakdown, UsageStats};
+use crate::model::{
+    AlertKind, MetadataRow, Provider, ResponseRecord, ThreadPhase, TimingBreakdown, UsageStats,
+};
 use crate::parsers::parse_timestamp;
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
@@ -104,9 +106,8 @@ pub fn parse_antigravity_transcript_line(conv_id: &str, line: &str) -> Option<An
         let cache_read = v.get("cache_read_tokens").and_then(Value::as_u64);
         let output_tokens = v.get("output_tokens").and_then(Value::as_u64);
         let thinking_chars = v.get("thinking").and_then(Value::as_str).map(str::len);
-        let total = Some(
-            input_tokens.unwrap_or(0) + cache_read.unwrap_or(0) + output_tokens.unwrap_or(0),
-        );
+        let total =
+            Some(input_tokens.unwrap_or(0) + cache_read.unwrap_or(0) + output_tokens.unwrap_or(0));
         let usage = UsageStats {
             input_tokens,
             cached_input_tokens: cache_read,
@@ -118,20 +119,50 @@ pub fn parse_antigravity_transcript_line(conv_id: &str, line: &str) -> Option<An
             auto_compact_limit: None,
         };
         let mut rows = vec![
-            MetadataRow::new("step_index", step_index.to_string(), "number", None, "state"),
+            MetadataRow::new(
+                "step_index",
+                step_index.to_string(),
+                "number",
+                None,
+                "state",
+            ),
             MetadataRow::new("step.status", status, "string", None, "state"),
         ];
         if let Some(i) = input_tokens {
-            rows.push(MetadataRow::new("input_tokens", i.to_string(), "number", None, "usage"));
+            rows.push(MetadataRow::new(
+                "input_tokens",
+                i.to_string(),
+                "number",
+                None,
+                "usage",
+            ));
         }
         if let Some(c) = cache_read {
-            rows.push(MetadataRow::new("cache_read_tokens", c.to_string(), "number", None, "cache"));
+            rows.push(MetadataRow::new(
+                "cache_read_tokens",
+                c.to_string(),
+                "number",
+                None,
+                "cache",
+            ));
         }
         if let Some(o) = output_tokens {
-            rows.push(MetadataRow::new("output_tokens", o.to_string(), "number", None, "usage"));
+            rows.push(MetadataRow::new(
+                "output_tokens",
+                o.to_string(),
+                "number",
+                None,
+                "usage",
+            ));
         }
         if let Some(pct) = usage.cache_hit_pct() {
-            rows.push(MetadataRow::new("cache_hit_pct", format!("{pct:.1}%"), "percent", None, "cache"));
+            rows.push(MetadataRow::new(
+                "cache_hit_pct",
+                format!("{pct:.1}%"),
+                "percent",
+                None,
+                "cache",
+            ));
         }
         if let Some(tc) = thinking_chars {
             rows.push(MetadataRow::new(
@@ -179,6 +210,8 @@ pub fn parse_antigravity_transcript_line(conv_id: &str, line: &str) -> Option<An
             headers: BTreeMap::new(),
             rows,
             anomalies: Vec::new(),
+            diff: None,
+            cost: None,
             sanitized_json,
         })));
     }
@@ -225,7 +258,13 @@ mod tests {
     fn extracts_tool_step_duration() {
         let line = r#"{"step_index":23,"type":"GENERIC","status":"DONE","created_at":"2026-12-31T06:57:57Z","content":"Created At: 2026-12-30T23:57:57-07:00\nCompleted At: 2026-12-30T23:58:02-07:00\nOK"}"#;
         let ev = parse_antigravity_transcript_line("c1", line).unwrap();
-        assert!(matches!(ev, AntigravityEvent::ToolStep { duration_ms: Some(5000.0), .. }));
+        assert!(matches!(
+            ev,
+            AntigravityEvent::ToolStep {
+                duration_ms: Some(5000.0),
+                ..
+            }
+        ));
     }
 
     #[test]

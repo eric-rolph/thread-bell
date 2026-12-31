@@ -68,7 +68,8 @@ define_class!(
             let url = url
                 .and_then(|url| url.downcast::<NSString>().ok())
                 .map(|url| url.to_string());
-            if let Some(url) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) {
+            if let Some(url) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+            {
                 open_url(&url);
             }
             done.call(());
@@ -143,7 +144,10 @@ pub fn notifications_off() -> bool {
     if status == Ok(UNAuthorizationStatus::Authorized) {
         send_held();
     }
-    matches!(status, Ok(UNAuthorizationStatus::Denied | UNAuthorizationStatus::NotDetermined))
+    matches!(
+        status,
+        Ok(UNAuthorizationStatus::Denied | UNAuthorizationStatus::NotDetermined)
+    )
 }
 
 pub fn open_notification_settings() {
@@ -169,7 +173,10 @@ fn send(toast: Toast) {
 fn deliver(toast: &Toast) {
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(&toast.title));
-    content.setBody(&NSString::from_str(&format!("{}\n{}", toast.body, toast.footer)));
+    content.setBody(&NSString::from_str(&format!(
+        "{}\n{}",
+        toast.body, toast.footer
+    )));
     if !toast.silent {
         content.setSound(Some(&UNNotificationSound::defaultSound()));
     }
@@ -217,7 +224,11 @@ pub fn set_start_at_login(enabled: bool) -> Result<()> {
     }
     let item = login_item()?;
     let result = unsafe {
-        if enabled { item.registerAndReturnError() } else { item.unregisterAndReturnError() }
+        if enabled {
+            item.registerAndReturnError()
+        } else {
+            item.unregisterAndReturnError()
+        }
     };
     result.map_err(|e| e.localizedDescription().to_string())?;
     if enabled && !starts_at_login() {

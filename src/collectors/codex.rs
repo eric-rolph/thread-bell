@@ -17,7 +17,9 @@ pub struct CodexCollector {
 
 impl CodexCollector {
     pub fn poll(&mut self, state: &mut TrackerState) {
-        let Some(dir) = platform::codex_dir() else { return };
+        let Some(dir) = platform::codex_dir() else {
+            return;
+        };
         if !dir.exists() {
             return;
         }
@@ -153,7 +155,9 @@ impl CodexCollector {
             if id > highest {
                 highest = id;
             }
-            if let Some(ev) = parse_codex_log_row(id, ts, nanos, &level, &target, &body, tid_col.as_deref()) {
+            if let Some(ev) =
+                parse_codex_log_row(id, ts, nanos, &level, &target, &body, tid_col.as_deref())
+            {
                 apply_codex_event(state, ev, now);
             }
         }
@@ -174,32 +178,60 @@ fn apply_codex_event(state: &mut TrackerState, ev: CodexEvent, now: DateTime<Utc
             timestamp,
         } => {
             let t = state.ensure_thread(Provider::Codex, &thread_id, timestamp);
-            if let Some(m) = model { t.model = Some(m); }
-            if let Some(c) = cwd { t.cwd = Some(c); }
-            if let Some(tr) = transport { t.transport = Some(tr); }
-            if let Some(e) = reasoning_effort { t.reasoning_effort = Some(e); }
-            if let Some(ti) = turn_id { t.active_turn_id = Some(ti); }
-            if let Some(p) = parent_thread_id { t.parent_thread_id = Some(p); }
-            if timestamp > t.last_event_at { t.last_event_at = timestamp; }
+            if let Some(m) = model {
+                t.model = Some(m);
+            }
+            if let Some(c) = cwd {
+                t.cwd = Some(c);
+            }
+            if let Some(tr) = transport {
+                t.transport = Some(tr);
+            }
+            if let Some(e) = reasoning_effort {
+                t.reasoning_effort = Some(e);
+            }
+            if let Some(ti) = turn_id {
+                t.active_turn_id = Some(ti);
+            }
+            if let Some(p) = parent_thread_id {
+                t.parent_thread_id = Some(p);
+            }
+            if timestamp > t.last_event_at {
+                t.last_event_at = timestamp;
+            }
         }
-        CodexEvent::TurnStarted { thread_id, turn_id, timestamp } => {
+        CodexEvent::TurnStarted {
+            thread_id,
+            turn_id,
+            timestamp,
+        } => {
             let t = state.ensure_thread(Provider::Codex, &thread_id, timestamp);
             if (now - timestamp).num_seconds() <= ACTIVE_WINDOW_SECS {
                 t.is_active = true;
                 t.base_phase = Some(ThreadPhase::Thinking);
                 t.turn_started_at = Some(timestamp);
             }
-            if let Some(ti) = turn_id { t.active_turn_id = Some(ti); }
-            if timestamp > t.last_event_at { t.last_event_at = timestamp; }
+            if let Some(ti) = turn_id {
+                t.active_turn_id = Some(ti);
+            }
+            if timestamp > t.last_event_at {
+                t.last_event_at = timestamp;
+            }
         }
-        CodexEvent::TurnCompleted { thread_id, turn_id, timestamp } => {
+        CodexEvent::TurnCompleted {
+            thread_id,
+            turn_id,
+            timestamp,
+        } => {
             let t = state.ensure_thread(Provider::Codex, &thread_id, timestamp);
             // Ignore completion of an older turn if a newer one is active.
             if turn_id.is_none() || t.active_turn_id == turn_id || !t.is_active {
                 t.is_active = false;
                 t.active_tool = None;
             }
-            if timestamp > t.last_event_at { t.last_event_at = timestamp; }
+            if timestamp > t.last_event_at {
+                t.last_event_at = timestamp;
+            }
         }
         CodexEvent::ToolActivity {
             thread_id,
@@ -224,7 +256,9 @@ fn apply_codex_event(state: &mut TrackerState, ev: CodexEvent, now: DateTime<Utc
                     t.base_phase = Some(ThreadPhase::Thinking);
                 }
             }
-            if let Some(ti) = turn_id { t.active_turn_id = Some(ti); }
+            if let Some(ti) = turn_id {
+                t.active_turn_id = Some(ti);
+            }
         }
         CodexEvent::Response(rec) => {
             let rec = *rec;
@@ -241,8 +275,21 @@ fn apply_codex_event(state: &mut TrackerState, ev: CodexEvent, now: DateTime<Utc
                 t.base_phase = Some(ThreadPhase::Thinking);
             }
         }
-        CodexEvent::Signal { thread_id, turn_id, kind, detail, timestamp } => {
-            state.record_signal(Provider::Codex, &thread_id, turn_id, kind, detail, timestamp);
+        CodexEvent::Signal {
+            thread_id,
+            turn_id,
+            kind,
+            detail,
+            timestamp,
+        } => {
+            state.record_signal(
+                Provider::Codex,
+                &thread_id,
+                turn_id,
+                kind,
+                detail,
+                timestamp,
+            );
         }
     }
 }

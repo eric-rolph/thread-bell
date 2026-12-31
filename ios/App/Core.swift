@@ -52,6 +52,13 @@ enum Core {
         var rows: [MetadataRow]
     }
 
+    struct StuckDiagnosis: Decodable {
+        var category: String
+        var summary: String
+        var detail: String
+        var blockerThreadId: String?
+    }
+
     struct ThreadItem: Decodable, Identifiable {
         var provider: String
         var threadId: String
@@ -62,6 +69,10 @@ enum Core {
         var phaseDetail: String
         var verdict: String?
         var verdictLevel: String?
+        var stuckDiagnosis: StuckDiagnosis?
+        var watched: Bool?
+        var muted: Bool?
+        var totalCacheSavingsUsd: Double?
         var isActive: Bool
         var lastEventAt: String
         var tokensUsed: Int?

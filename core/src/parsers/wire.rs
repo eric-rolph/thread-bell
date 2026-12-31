@@ -91,7 +91,13 @@ pub fn parse_wire_payload(payload: WireIngestPayload, seq: u64) -> ResponseRecor
             || k == "cf-cache-status"
             || k == "retry-after"
         {
-            rows.push(MetadataRow::new(k.clone(), display_val, val_type, None, "header"));
+            rows.push(MetadataRow::new(
+                k.clone(),
+                display_val,
+                val_type,
+                None,
+                "header",
+            ));
         }
     }
 
@@ -149,16 +155,40 @@ pub fn parse_wire_payload(payload: WireIngestPayload, seq: u64) -> ResponseRecor
 
     // 3. Timing rows
     if let Some(ms) = timing.server_timing_total_ms {
-        rows.push(MetadataRow::new("timing.server_timing_total_ms", format!("{ms:.3} ms"), "duration", None, "timing"));
+        rows.push(MetadataRow::new(
+            "timing.server_timing_total_ms",
+            format!("{ms:.3} ms"),
+            "duration",
+            None,
+            "timing",
+        ));
     }
     if let Some(ms) = timing.pre_inference_ms {
-        rows.push(MetadataRow::new("timing.pre_inference_ms", format!("{ms:.3} ms"), "duration", None, "timing"));
+        rows.push(MetadataRow::new(
+            "timing.pre_inference_ms",
+            format!("{ms:.3} ms"),
+            "duration",
+            None,
+            "timing",
+        ));
     }
     if let Some(ms) = timing.ttft_ms {
-        rows.push(MetadataRow::new("timing.ttft_ms", format!("{ms:.1} ms"), "duration", None, "timing"));
+        rows.push(MetadataRow::new(
+            "timing.ttft_ms",
+            format!("{ms:.1} ms"),
+            "duration",
+            None,
+            "timing",
+        ));
     }
     if let Some(ms) = timing.total_ms {
-        rows.push(MetadataRow::new("timing.total_ms", format!("{ms:.1} ms"), "duration", None, "timing"));
+        rows.push(MetadataRow::new(
+            "timing.total_ms",
+            format!("{ms:.1} ms"),
+            "duration",
+            None,
+            "timing",
+        ));
     }
 
     // 4. IDs
@@ -184,19 +214,31 @@ pub fn parse_wire_payload(payload: WireIngestPayload, seq: u64) -> ResponseRecor
     // 5. Usage
     let usage = payload.usage.clone().unwrap_or_default();
     if let Some(pct) = usage.cache_hit_pct() {
-        rows.push(MetadataRow::new("cache_hit_pct", format!("{pct:.1}%"), "percent", None, "cache"));
+        rows.push(MetadataRow::new(
+            "cache_hit_pct",
+            format!("{pct:.1}%"),
+            "percent",
+            None,
+            "cache",
+        ));
     }
 
-    let badge = payload.status_badge.clone().unwrap_or_else(|| match payload.status_code {
-        Some(429) => "Rate limited".into(),
-        Some(c) if c >= 400 => format!("HTTP {c}"),
-        _ => "Final answer".into(),
-    });
+    let badge = payload
+        .status_badge
+        .clone()
+        .unwrap_or_else(|| match payload.status_code {
+            Some(429) => "Rate limited".into(),
+            Some(c) if c >= 400 => format!("HTTP {c}"),
+            _ => "Final answer".into(),
+        });
     let matched_by = payload
         .matched_by
         .clone()
         .unwrap_or_else(|| "websocket_timing".into());
-    let thread_id = payload.thread_id.clone().unwrap_or_else(|| "unmatched".into());
+    let thread_id = payload
+        .thread_id
+        .clone()
+        .unwrap_or_else(|| "unmatched".into());
 
     let sanitized_json = json!({
         "thread_id": payload.thread_id,
@@ -229,12 +271,18 @@ pub fn parse_wire_payload(payload: WireIngestPayload, seq: u64) -> ResponseRecor
         status_badge: badge,
         matched_by,
         connection_reused: payload.connection_reused,
-        request_start_ms: Some(payload.request_start_ms.unwrap_or_else(|| now.timestamp_millis())),
+        request_start_ms: Some(
+            payload
+                .request_start_ms
+                .unwrap_or_else(|| now.timestamp_millis()),
+        ),
         timing,
         usage,
         headers,
         rows,
         anomalies: Vec::new(),
+        diff: None,
+        cost: None,
         sanitized_json,
     }
 }
@@ -301,7 +349,8 @@ impl StreamFrameAccumulator {
         if let Some(u) = v.get("usageMetadata") {
             self.usage.input_tokens = u.get("promptTokenCount").and_then(Value::as_u64);
             self.usage.output_tokens = u.get("candidatesTokenCount").and_then(Value::as_u64);
-            self.usage.cached_input_tokens = u.get("cachedContentTokenCount").and_then(Value::as_u64);
+            self.usage.cached_input_tokens =
+                u.get("cachedContentTokenCount").and_then(Value::as_u64);
             self.usage.total_tokens = u.get("totalTokenCount").and_then(Value::as_u64);
         }
     }
@@ -324,7 +373,10 @@ impl StreamFrameAccumulator {
         }
         if let Some(n) = u
             .get("cache_read_input_tokens")
-            .or_else(|| u.get("input_tokens_details").and_then(|d| d.get("cached_tokens")))
+            .or_else(|| {
+                u.get("input_tokens_details")
+                    .and_then(|d| d.get("cached_tokens"))
+            })
             .and_then(Value::as_u64)
         {
             self.usage.cached_input_tokens = Some(n);
@@ -334,7 +386,10 @@ impl StreamFrameAccumulator {
         }
         if let Some(n) = u
             .get("output_tokens_details")
-            .and_then(|d| d.get("reasoning_tokens").or_else(|| d.get("thinking_tokens")))
+            .and_then(|d| {
+                d.get("reasoning_tokens")
+                    .or_else(|| d.get("thinking_tokens"))
+            })
             .and_then(Value::as_u64)
         {
             self.usage.reasoning_tokens = Some(n);
@@ -363,12 +418,17 @@ mod tests {
         let mut acc = StreamFrameAccumulator::default();
         acc.observe_json_frame(&json!({"type": "response.created", "response": {"id": "resp_1", "model": "gpt-6.2-sol", "safety_buffering": false}}));
         for _ in 0..5 {
-            acc.observe_json_frame(&json!({"type": "response.output_text.delta", "safety_buffering": false}));
+            acc.observe_json_frame(
+                &json!({"type": "response.output_text.delta", "safety_buffering": false}),
+            );
         }
         let mut headers = BTreeMap::new();
         headers.insert("x-codex-safety-buffering-enabled".into(), "true".into());
         headers.insert("Authorization".into(), "Bearer supersecret".into());
-        headers.insert("Server-Timing".into(), "total;dur=3648.712, pre_inference;dur=48.808".into());
+        headers.insert(
+            "Server-Timing".into(),
+            "total;dur=3648.712, pre_inference;dur=48.808".into(),
+        );
         let payload = WireIngestPayload {
             provider: "codex".into(),
             thread_id: Some("01a2ca3d-eda7-76e2-b427-19c700e3f563".into()),
@@ -383,6 +443,8 @@ mod tests {
         let rec = parse_wire_payload(payload, 1);
         assert!(!rec.headers.contains_key("authorization"));
         assert_eq!(rec.timing.server_timing_total_ms, Some(3648.712));
-        assert!(rec.rows.iter().any(|r| r.key == "safety_buffering · response.output_text.delta" && r.count == Some(5)));
+        assert!(rec.rows.iter().any(
+            |r| r.key == "safety_buffering · response.output_text.delta" && r.count == Some(5)
+        ));
     }
 }

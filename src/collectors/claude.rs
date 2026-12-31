@@ -4,7 +4,9 @@ use chrono::{DateTime, Utc};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use thread_bell_core::model::{Provider, ThreadPhase, TrackerState};
-use thread_bell_core::parsers::claude::{ClaudeEvent, parse_claude_jsonl_line, parse_claude_session_file};
+use thread_bell_core::parsers::claude::{
+    ClaudeEvent, parse_claude_jsonl_line, parse_claude_session_file,
+};
 
 const BOOTSTRAP_TAIL_BYTES: u64 = 512 * 1024;
 const STALE_BUSY_SECS: i64 = 15 * 60;
@@ -18,7 +20,9 @@ pub struct ClaudeCollector {
 
 impl ClaudeCollector {
     pub fn poll(&mut self, state: &mut TrackerState) {
-        let Some(dir) = platform::claude_dir() else { return };
+        let Some(dir) = platform::claude_dir() else {
+            return;
+        };
         if !dir.exists() {
             return;
         }
@@ -33,8 +37,12 @@ impl ClaudeCollector {
                 if path.extension().and_then(|s| s.to_str()) != Some("json") {
                     continue;
                 }
-                let Ok(raw) = std::fs::read_to_string(&path) else { continue };
-                let Some(info) = parse_claude_session_file(&raw) else { continue };
+                let Ok(raw) = std::fs::read_to_string(&path) else {
+                    continue;
+                };
+                let Some(info) = parse_claude_session_file(&raw) else {
+                    continue;
+                };
                 let updated = info
                     .prompted_at
                     .max(info.updated_at)
@@ -125,14 +133,25 @@ fn apply_claude_event(
             let t = state.ensure_thread(Provider::Claude, &session_id, now);
             t.title = title;
         }
-        ClaudeEvent::ApiRoute { session_id, provider, timestamp, .. } => {
+        ClaudeEvent::ApiRoute {
+            session_id,
+            provider,
+            timestamp,
+            ..
+        } => {
             let t = state.ensure_thread(Provider::Claude, &session_id, timestamp);
             t.transport = Some(format!("anthropic:{provider}"));
             if timestamp > t.last_event_at {
                 t.last_event_at = timestamp;
             }
         }
-        ClaudeEvent::ApiRequest { session_id, request_id, model, timestamp, .. } => {
+        ClaudeEvent::ApiRequest {
+            session_id,
+            request_id,
+            model,
+            timestamp,
+            ..
+        } => {
             last_req_at.insert(session_id.clone(), timestamp);
             let t = state.ensure_thread(Provider::Claude, &session_id, timestamp);
             if let Some(m) = model {
@@ -149,7 +168,12 @@ fn apply_claude_event(
                 t.base_phase = Some(ThreadPhase::Thinking);
             }
         }
-        ClaudeEvent::ToolStarted { session_id, tool_name, timestamp, .. } => {
+        ClaudeEvent::ToolStarted {
+            session_id,
+            tool_name,
+            timestamp,
+            ..
+        } => {
             let t = state.ensure_thread(Provider::Claude, &session_id, timestamp);
             if timestamp > t.last_event_at {
                 t.last_event_at = timestamp;
@@ -192,7 +216,12 @@ fn apply_claude_event(
                 t.active_tool = None;
             }
         }
-        ClaudeEvent::Signal { session_id, kind, detail, timestamp } => {
+        ClaudeEvent::Signal {
+            session_id,
+            kind,
+            detail,
+            timestamp,
+        } => {
             state.record_signal(Provider::Claude, &session_id, None, kind, detail, timestamp);
         }
     }

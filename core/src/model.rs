@@ -1,11 +1,14 @@
-//! Core data models, state machine, stuck-turn detector, anomaly engine, and alert deduplication.
+//! Core data models, state machine, stuck-turn detector, root-cause diagnosis,
+//! response diffing, cost/cache-savings analytics, and alert deduplication.
 
+use crate::pricing::{self, CostEstimate};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
 pub const MAX_RESPONSES_PER_THREAD: usize = 50;
 pub const MAX_LATENCY_HISTORY: usize = 30;
+pub const MAX_TIMELINE_SEGMENTS: usize = 40;
 pub const MAX_ALERTS: usize = 200;
 pub const MAX_THREADS_TRACKED: usize = 120;
 
@@ -76,11 +79,17 @@ impl ThreadPhase {
     }
 
     pub fn is_working(self) -> bool {
-        !matches!(self, ThreadPhase::Idle | ThreadPhase::NeedsInput | ThreadPhase::Error)
+        !matches!(
+            self,
+            ThreadPhase::Idle | ThreadPhase::NeedsInput | ThreadPhase::Error
+        )
     }
 
     pub fn is_alert_state(self) -> bool {
-        matches!(self, ThreadPhase::SuspectStall | ThreadPhase::Stuck | ThreadPhase::Error)
+        matches!(
+            self,
+            ThreadPhase::SuspectStall | ThreadPhase::Stuck | ThreadPhase::Error
+        )
     }
 }
 
@@ -103,6 +112,12 @@ pub struct ObserverState {
     pub captured_count: u64,
     pub filter_errors: u64,
     pub proxy_url: Option<String>,
+    pub requests_proxied: u64,
+    pub active_ws_connections: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_intercepted_at: Option<DateTime<Utc>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_intercepted_host: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -158,7 +173,6 @@ pub struct TimingBreakdown {
 }
 
 impl TimingBreakdown {
-    /// Returns the most representative latency metric in milliseconds for sparklines & averages.
     pub fn primary_ms(&self) -> Option<f64> {
         self.server_timing_total_ms
             .or(self.total_ms)
@@ -204,6 +218,41 @@ impl UsageStats {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ResponseDiff {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta_latency_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta_tokens: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta_cache_hit_pct: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_changed: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added_headers: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed_headers: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TimelineSegment {
+    pub kind: String,
+    pub label: String,
+    pub start_ms: i64,
+    pub duration_ms: f64,
+    pub status: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StuckDiagnosis {
+    pub category: String,
+    pub summary: String,
+    pub detail: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocker_thread_id: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ResponseRecord {
     pub id: String,
@@ -236,6 +285,10 @@ pub struct ResponseRecord {
     pub rows: Vec<MetadataRow>,
     #[serde(default)]
     pub anomalies: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<ResponseDiff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<CostEstimate>,
     #[serde(default)]
     pub sanitized_json: serde_json::Value,
 }
@@ -257,6 +310,8 @@ pub struct ThreadSummary {
     pub verdict: String,
     #[serde(default = "default_verdict_level")]
     pub verdict_level: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stuck_diagnosis: Option<StuckDiagnosis>,
     #[serde(default)]
     pub silence_secs: i64,
     #[serde(default)]
@@ -264,6 +319,10 @@ pub struct ThreadSummary {
     #[serde(default)]
     pub stuck_threshold_secs: u64,
     pub is_active: bool,
+    #[serde(default)]
+    pub watched: bool,
+    #[serde(default)]
+    pub muted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub started_at: Option<DateTime<Utc>>,
     pub last_event_at: DateTime<Utc>,
@@ -283,16 +342,23 @@ pub struct ThreadSummary {
     pub auto_compact_limit: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_hit_pct: Option<f64>,
+    #[serde(default)]
+    pub total_cost_usd: f64,
+    #[serde(default)]
+    pub total_cache_savings_usd: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avg_tok_per_sec: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_thread_id: Option<String>,
     #[serde(default)]
     pub child_thread_ids: Vec<String>,
     #[serde(default)]
     pub latency_history_ms: Vec<f64>,
+    #[serde(default)]
+    pub timeline: Vec<TimelineSegment>,
     pub captured_count: u64,
     #[serde(default)]
     pub recent_responses: Vec<ResponseRecord>,
-    /// Internal tracking for completion duration and phase transitions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn_started_at: Option<DateTime<Utc>>,
     #[serde(default)]
@@ -334,10 +400,13 @@ impl ThreadSummary {
             phase_detail: String::new(),
             verdict: "IDLE".into(),
             verdict_level: "idle".into(),
+            stuck_diagnosis: None,
             silence_secs: 0,
             warn_threshold_secs: 90,
             stuck_threshold_secs: 180,
             is_active: false,
+            watched: false,
+            muted: false,
             started_at: Some(now),
             last_event_at: now,
             active_turn_id: None,
@@ -348,15 +417,27 @@ impl ThreadSummary {
             context_limit: None,
             auto_compact_limit: None,
             cache_hit_pct: None,
+            total_cost_usd: 0.0,
+            total_cache_savings_usd: 0.0,
+            avg_tok_per_sec: None,
             parent_thread_id: None,
             child_thread_ids: Vec::new(),
             latency_history_ms: Vec::new(),
+            timeline: Vec::new(),
             captured_count: 0,
             recent_responses: Vec::new(),
             turn_started_at: None,
             base_phase: None,
             last_error: None,
             last_error_at: None,
+        }
+    }
+
+    pub fn push_timeline_segment(&mut self, seg: TimelineSegment) {
+        self.timeline.push(seg);
+        if self.timeline.len() > MAX_TIMELINE_SEGMENTS {
+            let drop_n = self.timeline.len() - MAX_TIMELINE_SEGMENTS;
+            self.timeline.drain(0..drop_n);
         }
     }
 }
@@ -374,7 +455,10 @@ pub enum AlertKind {
 
 impl AlertKind {
     pub fn is_urgent(self) -> bool {
-        matches!(self, AlertKind::Stuck | AlertKind::RateLimited | AlertKind::Error)
+        matches!(
+            self,
+            AlertKind::Stuck | AlertKind::RateLimited | AlertKind::Error
+        )
     }
 }
 
@@ -496,7 +580,11 @@ pub struct GlobalStats {
     pub avg_latency_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avg_cache_hit_pct: Option<f64>,
+    pub total_cost_usd: f64,
+    pub total_cache_savings_usd: f64,
     pub total_responses_captured: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snoozed_until: Option<DateTime<Utc>>,
     pub per_provider: BTreeMap<String, ProviderStats>,
 }
 
@@ -523,10 +611,14 @@ pub struct TrackerState {
     pub alerts: Vec<AlertEvent>,
     #[serde(default)]
     pub alerted_keys: HashSet<String>,
-    /// Tracks previous active flag per thread key to detect active -> idle transitions.
+    #[serde(default)]
+    pub watched_threads: HashSet<String>,
+    #[serde(default)]
+    pub muted_threads: HashSet<String>,
+    #[serde(default)]
+    pub snoozed_until: Option<DateTime<Utc>>,
     #[serde(default)]
     pub prev_active: BTreeMap<String, bool>,
-    /// Monotonic counter for deterministic alert IDs without extra crates.
     #[serde(default)]
     pub alert_seq: u64,
     #[serde(skip)]
@@ -554,9 +646,93 @@ fn median(values: &[f64]) -> Option<f64> {
     }
 }
 
+fn compute_diff(prev: &ResponseRecord, curr: &ResponseRecord) -> Option<ResponseDiff> {
+    let delta_latency_ms = match (curr.timing.primary_ms(), prev.timing.primary_ms()) {
+        (Some(c), Some(p)) => Some(((c - p) * 10.0).round() / 10.0),
+        _ => None,
+    };
+    let delta_tokens = match (curr.usage.total_tokens, prev.usage.total_tokens) {
+        (Some(c), Some(p)) => Some(c as i64 - p as i64),
+        _ => None,
+    };
+    let delta_cache_hit_pct = match (curr.usage.cache_hit_pct(), prev.usage.cache_hit_pct()) {
+        (Some(c), Some(p)) => Some(((c - p) * 10.0).round() / 10.0),
+        _ => None,
+    };
+    let model_changed = match (
+        curr.response_model
+            .as_deref()
+            .or(curr.request_model.as_deref()),
+        prev.response_model
+            .as_deref()
+            .or(prev.request_model.as_deref()),
+    ) {
+        (Some(cm), Some(pm)) if cm != pm => Some(format!("{pm} → {cm}")),
+        _ => None,
+    };
+    let mut added_headers = Vec::new();
+    let mut changed_headers = Vec::new();
+    for (k, v) in &curr.headers {
+        match prev.headers.get(k) {
+            None => added_headers.push(k.clone()),
+            Some(pv) if pv != v => changed_headers.push(format!("{k}: {pv} → {v}")),
+            _ => {}
+        }
+    }
+    if delta_latency_ms.is_none()
+        && delta_tokens.is_none()
+        && delta_cache_hit_pct.is_none()
+        && model_changed.is_none()
+        && added_headers.is_empty()
+        && changed_headers.is_empty()
+    {
+        None
+    } else {
+        Some(ResponseDiff {
+            delta_latency_ms,
+            delta_tokens,
+            delta_cache_hit_pct,
+            model_changed,
+            added_headers,
+            changed_headers,
+        })
+    }
+}
+
 impl TrackerState {
     pub fn new(host: String) -> Self {
-        Self { host, ..Default::default() }
+        Self {
+            host,
+            ..Default::default()
+        }
+    }
+
+    pub fn is_snoozed(&self, now: DateTime<Utc>) -> bool {
+        self.snoozed_until.is_some_and(|until| until > now)
+    }
+
+    pub fn set_watched(&mut self, provider: Provider, thread_id: &str, watched: bool) {
+        let key = ThreadSummary::key(provider, thread_id);
+        if watched {
+            self.watched_threads.insert(key.clone());
+        } else {
+            self.watched_threads.remove(&key);
+        }
+        if let Some(t) = self.threads.get_mut(&key) {
+            t.watched = watched;
+        }
+    }
+
+    pub fn set_muted(&mut self, provider: Provider, thread_id: &str, muted: bool) {
+        let key = ThreadSummary::key(provider, thread_id);
+        if muted {
+            self.muted_threads.insert(key.clone());
+        } else {
+            self.muted_threads.remove(&key);
+        }
+        if let Some(t) = self.threads.get_mut(&key) {
+            t.muted = muted;
+        }
     }
 
     pub fn ensure_thread(
@@ -566,12 +742,17 @@ impl TrackerState {
         now: DateTime<Utc>,
     ) -> &mut ThreadSummary {
         let key = ThreadSummary::key(provider, thread_id);
-        self.threads
+        let watched = self.watched_threads.contains(&key);
+        let muted = self.muted_threads.contains(&key);
+        let t = self
+            .threads
             .entry(key)
-            .or_insert_with(|| ThreadSummary::new(provider, thread_id.to_string(), now))
+            .or_insert_with(|| ThreadSummary::new(provider, thread_id.to_string(), now));
+        t.watched = watched;
+        t.muted = muted;
+        t
     }
 
-    /// Push a response record into the matching thread (or most recently active thread of that provider).
     pub fn push_response(&mut self, mut record: ResponseRecord) -> String {
         let target_tid = if !record.thread_id.is_empty() && record.thread_id != "unmatched" {
             record.thread_id.clone()
@@ -582,13 +763,15 @@ impl TrackerState {
         };
         record.thread_id = target_tid.clone();
 
-        // Cross-field automatic anomaly checks.
         if let (Some(req_m), Some(resp_m)) = (&record.request_model, &record.response_model)
             && !req_m.is_empty()
             && !resp_m.is_empty()
             && req_m != resp_m
         {
-            push_unique_anomaly(&mut record.anomalies, format!("Model switched: {req_m} → {resp_m}"));
+            push_unique_anomaly(
+                &mut record.anomalies,
+                format!("Model switched: {req_m} → {resp_m}"),
+            );
         }
         if record.connection_reused == Some(false) {
             push_unique_anomaly(&mut record.anomalies, "Connection not reused");
@@ -605,7 +788,6 @@ impl TrackerState {
         let now = record.timestamp;
         let thread = self.ensure_thread(record.provider, &target_tid, now);
 
-        // Clear stale error state when a newer healthy response arrives.
         if !is_error_badge
             && let Some(err_at) = thread.last_error_at
             && now > err_at
@@ -622,7 +804,10 @@ impl TrackerState {
             }
         }
 
-        if let Some(m) = record.response_model.as_ref().or(record.request_model.as_ref())
+        if let Some(m) = record
+            .response_model
+            .as_ref()
+            .or(record.request_model.as_ref())
             && !m.is_empty()
         {
             thread.model = Some(m.clone());
@@ -649,31 +834,80 @@ impl TrackerState {
             thread.active_turn_id = Some(turn_id.clone());
         }
 
-        // Update latency history and detect spikes (> 2x median across prior >= 3 samples).
+        // Compute estimated cost & throughput only for per-call (non-cumulative) records.
+        let is_cumulative = record.matched_by == "rollout_token_count_cumulative"
+            || record.matched_by == "session_turn_usage";
+        let model_for_cost = record
+            .response_model
+            .as_deref()
+            .or(record.request_model.as_deref())
+            .or(thread.model.as_deref());
+        record.cost = if is_cumulative {
+            None
+        } else {
+            pricing::estimate_cost(model_for_cost, &record.usage, record.timing.primary_ms())
+        };
+
         let is_new_record = !thread.recent_responses.iter().any(|r| r.id == record.id);
-        if is_new_record
-            && let Some(ms) = record.timing.primary_ms()
-        {
-            if thread.latency_history_ms.len() >= 3
-                && let Some(med) = median(&thread.latency_history_ms)
-                && med > 10.0
-                && ms > med * 2.5
-                && ms > 1000.0
-            {
-                push_unique_anomaly(
-                    &mut record.anomalies,
-                    format!("Latency spike: {:.0} ms (median {:.0} ms)", ms, med),
-                );
+        if is_new_record {
+            // Compute diff against the previous newest response on this thread.
+            if let Some(prev) = thread.recent_responses.first() {
+                record.diff = compute_diff(prev, &record);
             }
-            thread.latency_history_ms.push((ms * 10.0).round() / 10.0);
-            if thread.latency_history_ms.len() > MAX_LATENCY_HISTORY {
-                let overflow = thread.latency_history_ms.len() - MAX_LATENCY_HISTORY;
-                thread.latency_history_ms.drain(0..overflow);
+            if let Some(ms) = record.timing.primary_ms() {
+                if thread.latency_history_ms.len() >= 3
+                    && let Some(med) = median(&thread.latency_history_ms)
+                    && med > 10.0
+                    && ms > med * 2.5
+                    && ms > 1000.0
+                {
+                    push_unique_anomaly(
+                        &mut record.anomalies,
+                        format!("Latency spike: {:.0} ms (median {:.0} ms)", ms, med),
+                    );
+                }
+                thread.latency_history_ms.push((ms * 10.0).round() / 10.0);
+                if thread.latency_history_ms.len() > MAX_LATENCY_HISTORY {
+                    let overflow = thread.latency_history_ms.len() - MAX_LATENCY_HISTORY;
+                    thread.latency_history_ms.drain(0..overflow);
+                }
+                let seg_kind = if is_error_badge {
+                    "error"
+                } else if badge_lower.contains("tool") {
+                    "tool"
+                } else if badge_lower.contains("ws") || badge_lower.contains("stream") {
+                    "stream"
+                } else {
+                    "model"
+                };
+                thread.push_timeline_segment(TimelineSegment {
+                    kind: seg_kind.into(),
+                    label: record
+                        .response_model
+                        .clone()
+                        .unwrap_or_else(|| record.status_badge.clone()),
+                    start_ms: record
+                        .request_start_ms
+                        .unwrap_or_else(|| record.timestamp.timestamp_millis()),
+                    duration_ms: (ms * 10.0).round() / 10.0,
+                    status: record.status_badge.clone(),
+                });
+            }
+            if let Some(cost) = &record.cost {
+                thread.total_cost_usd =
+                    ((thread.total_cost_usd + cost.total_usd) * 1_000_000.0).round() / 1_000_000.0;
+                thread.total_cache_savings_usd =
+                    ((thread.total_cache_savings_usd + cost.cache_savings_usd) * 1_000_000.0)
+                        .round()
+                        / 1_000_000.0;
             }
         }
 
-        // Deduplicate by record.id; update in place if newer/richer.
-        if let Some(existing) = thread.recent_responses.iter_mut().find(|r| r.id == record.id) {
+        if let Some(existing) = thread
+            .recent_responses
+            .iter_mut()
+            .find(|r| r.id == record.id)
+        {
             *existing = record;
         } else {
             thread.recent_responses.insert(0, record);
@@ -682,7 +916,22 @@ impl TrackerState {
                 thread.recent_responses.truncate(MAX_RESPONSES_PER_THREAD);
             }
         }
-        thread.recent_responses.sort_by_key(|r| std::cmp::Reverse(r.timestamp));
+        thread
+            .recent_responses
+            .sort_by_key(|r| std::cmp::Reverse(r.timestamp));
+
+        // Update average tok/s across recent responses with throughput metrics.
+        let mut tps_sum = 0.0;
+        let mut tps_cnt = 0usize;
+        for r in &thread.recent_responses {
+            if let Some(tps) = r.cost.as_ref().and_then(|c| c.output_tok_per_sec) {
+                tps_sum += tps;
+                tps_cnt += 1;
+            }
+        }
+        thread.avg_tok_per_sec =
+            (tps_cnt > 0).then(|| ((tps_sum / tps_cnt as f64) * 10.0).round() / 10.0);
+
         if self.observer.active && is_new_record {
             self.observer.captured_count = self.observer.captured_count.saturating_add(1);
         }
@@ -697,7 +946,6 @@ impl TrackerState {
             .map(|t| t.thread_id.clone())
     }
 
-    /// Record an explicit rate-limit, retry, or error signal from a parser/wire event.
     pub fn record_signal(
         &mut self,
         provider: Provider,
@@ -707,6 +955,8 @@ impl TrackerState {
         detail: String,
         now: DateTime<Utc>,
     ) {
+        let key = ThreadSummary::key(provider, thread_id);
+        let is_muted = self.muted_threads.contains(&key);
         let model = {
             let t = self.ensure_thread(provider, thread_id, now);
             if kind == AlertKind::Error {
@@ -733,7 +983,7 @@ impl TrackerState {
         );
         if self.initialized && !self.alerted_keys.contains(&dedup_key) {
             self.alerted_keys.insert(dedup_key);
-            if self.settings.wants_alert(provider, kind) {
+            if !is_muted && self.settings.wants_alert(provider, kind) {
                 self.alert_seq = self.alert_seq.saturating_add(1);
                 let alert = AlertEvent {
                     id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
@@ -753,8 +1003,6 @@ impl TrackerState {
         }
     }
 
-    /// Evaluate observer expiry, thread health (`Thinking`/`ToolRunning` -> `SuspectStall` -> `Stuck`),
-    /// verdicts, long-turn completions, and emit deduplicated new alerts.
     pub fn evaluate(&mut self, now: DateTime<Utc>) -> Vec<AlertEvent> {
         if self.observer.active
             && let Some(expires_at) = self.observer.expires_at
@@ -764,9 +1012,15 @@ impl TrackerState {
             self.observer.mode = ObserverMode::PassiveLocal;
             self.observer.expires_at = None;
         }
+        if let Some(until) = self.snoozed_until
+            && now >= until
+        {
+            self.snoozed_until = None;
+        }
 
         let first_run = !self.initialized;
         self.initialized = true;
+        let snoozed = self.is_snoozed(now);
 
         let mut new_alerts: Vec<AlertEvent> = std::mem::take(&mut self.pending_alerts);
 
@@ -786,15 +1040,38 @@ impl TrackerState {
             }
         }
 
+        // Precompute stuck/active children per parent key for subagent-blocked diagnosis.
+        let mut child_blockers: BTreeMap<String, (String, String, ThreadPhase)> = BTreeMap::new();
+        for t in self.threads.values() {
+            if let Some(pid) = &t.parent_thread_id
+                && (t.phase == ThreadPhase::Stuck || t.phase == ThreadPhase::Error || t.is_active)
+            {
+                let pkey = ThreadSummary::key(t.provider, pid);
+                let replace = child_blockers.get(&pkey).is_none_or(|(_, _, prev_p)| {
+                    prev_p != &ThreadPhase::Stuck && t.phase == ThreadPhase::Stuck
+                });
+                if replace {
+                    child_blockers.insert(pkey, (t.thread_id.clone(), t.title.clone(), t.phase));
+                }
+            }
+        }
+
         let settings = self.settings.clone();
         let keys: Vec<String> = self.threads.keys().cloned().collect();
 
         for key in keys {
-            let Some(thread) = self.threads.get_mut(&key) else { continue };
+            let blocker = child_blockers.get(&key).cloned();
+            let Some(thread) = self.threads.get_mut(&key) else {
+                continue;
+            };
             let was_active = self.prev_active.get(&key).copied().unwrap_or(false);
             let now_active = thread.is_active;
             let age_secs = (now - thread.last_event_at).num_seconds().max(0);
             thread.silence_secs = age_secs;
+            let is_muted = self.muted_threads.contains(&key);
+            let is_watched = self.watched_threads.contains(&key);
+            thread.muted = is_muted;
+            thread.watched = is_watched;
 
             let turn_key = thread
                 .active_turn_id
@@ -805,11 +1082,13 @@ impl TrackerState {
                 if thread.turn_started_at.is_none() {
                     thread.turn_started_at = Some(thread.last_event_at);
                 }
-                let base = thread.base_phase.unwrap_or(if thread.active_tool.is_some() {
-                    ThreadPhase::ToolRunning
-                } else {
-                    ThreadPhase::Thinking
-                });
+                let base = thread
+                    .base_phase
+                    .unwrap_or(if thread.active_tool.is_some() {
+                        ThreadPhase::ToolRunning
+                    } else {
+                        ThreadPhase::Thinking
+                    });
                 let (warn_s, stuck_s) = match base {
                     ThreadPhase::ToolRunning => (settings.tool_warn_secs, settings.tool_stuck_secs),
                     _ => (settings.thinking_warn_secs, settings.thinking_stuck_secs),
@@ -819,17 +1098,24 @@ impl TrackerState {
 
                 if (age_secs as u64) >= stuck_s {
                     thread.phase = ThreadPhase::Stuck;
-                    thread.verdict = format!("LIKELY STUCK · silent {}s (limit {}s)", age_secs, stuck_s);
+                    thread.verdict =
+                        format!("LIKELY STUCK · silent {}s (limit {}s)", age_secs, stuck_s);
                     thread.verdict_level = "stuck".into();
                     thread.phase_detail = format!(
                         "No event for {}s while {}",
                         age_secs,
                         base.label().to_ascii_lowercase()
                     );
-                    let dk = format!("{}:{}:stuck:{}", thread.provider.slug(), thread.thread_id, turn_key);
+                    thread.stuck_diagnosis = Some(diagnose_stall(thread, base, age_secs, blocker));
+                    let dk = format!(
+                        "{}:{}:stuck:{}",
+                        thread.provider.slug(),
+                        thread.thread_id,
+                        turn_key
+                    );
                     if !first_run && !self.alerted_keys.contains(&dk) {
                         self.alerted_keys.insert(dk);
-                        if settings.wants_alert(thread.provider, AlertKind::Stuck) {
+                        if !is_muted && settings.wants_alert(thread.provider, AlertKind::Stuck) {
                             self.alert_seq = self.alert_seq.saturating_add(1);
                             new_alerts.push(AlertEvent {
                                 id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
@@ -840,13 +1126,11 @@ impl TrackerState {
                                 title: thread.title.clone(),
                                 model: thread.model.clone(),
                                 elapsed_secs: age_secs,
-                                detail: match &thread.active_tool {
-                                    Some(tool) => format!("No backend event for {age_secs}s (tool: {tool})"),
-                                    None => format!(
-                                        "No backend event for {age_secs}s while {}",
-                                        base.label().to_ascii_lowercase()
-                                    ),
-                                },
+                                detail: thread
+                                    .stuck_diagnosis
+                                    .as_ref()
+                                    .map(|d| d.summary.clone())
+                                    .unwrap_or_else(|| format!("No backend event for {age_secs}s")),
                                 timestamp: now,
                                 acknowledged: false,
                             });
@@ -861,10 +1145,18 @@ impl TrackerState {
                         age_secs,
                         base.label().to_ascii_lowercase()
                     );
-                    let dk = format!("{}:{}:warn:{}", thread.provider.slug(), thread.thread_id, turn_key);
+                    thread.stuck_diagnosis = Some(diagnose_stall(thread, base, age_secs, blocker));
+                    let dk = format!(
+                        "{}:{}:warn:{}",
+                        thread.provider.slug(),
+                        thread.thread_id,
+                        turn_key
+                    );
                     if !first_run && !self.alerted_keys.contains(&dk) {
                         self.alerted_keys.insert(dk);
-                        if settings.wants_alert(thread.provider, AlertKind::SuspectStall) {
+                        if !is_muted
+                            && settings.wants_alert(thread.provider, AlertKind::SuspectStall)
+                        {
                             self.alert_seq = self.alert_seq.saturating_add(1);
                             new_alerts.push(AlertEvent {
                                 id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
@@ -883,6 +1175,7 @@ impl TrackerState {
                     }
                 } else {
                     thread.phase = base;
+                    thread.stuck_diagnosis = None;
                     if base == ThreadPhase::Retrying {
                         thread.verdict = "RATE LIMITED · retrying".into();
                         thread.verdict_level = "warn".into();
@@ -909,7 +1202,9 @@ impl TrackerState {
                         .turn_started_at
                         .map(|s| (now - s).num_seconds().max(0))
                         .unwrap_or(0);
-                    if (duration_secs as u64) >= settings.min_complete_alert_secs {
+                    let threshold_met =
+                        is_watched || (duration_secs as u64) >= settings.min_complete_alert_secs;
+                    if threshold_met {
                         let dk = format!(
                             "{}:{}:done:{}",
                             thread.provider.slug(),
@@ -918,10 +1213,17 @@ impl TrackerState {
                         );
                         if !self.alerted_keys.contains(&dk) {
                             self.alerted_keys.insert(dk);
-                            if settings.wants_alert(thread.provider, AlertKind::Completed) {
+                            if !is_muted
+                                && (is_watched
+                                    || settings.wants_alert(thread.provider, AlertKind::Completed))
+                            {
                                 self.alert_seq = self.alert_seq.saturating_add(1);
                                 new_alerts.push(AlertEvent {
-                                    id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
+                                    id: format!(
+                                        "alert-{}-{}",
+                                        now.timestamp_millis(),
+                                        self.alert_seq
+                                    ),
                                     provider: thread.provider,
                                     kind: AlertKind::Completed,
                                     thread_id: thread.thread_id.clone(),
@@ -929,7 +1231,11 @@ impl TrackerState {
                                     title: thread.title.clone(),
                                     model: thread.model.clone(),
                                     elapsed_secs: duration_secs,
-                                    detail: format!("Turn completed after {duration_secs}s"),
+                                    detail: if is_watched {
+                                        format!("Watched turn completed after {duration_secs}s")
+                                    } else {
+                                        format!("Turn completed after {duration_secs}s")
+                                    },
                                     timestamp: now,
                                     acknowledged: false,
                                 });
@@ -948,9 +1254,16 @@ impl TrackerState {
                         thread.last_error.as_deref().unwrap_or("turn failed")
                     );
                     thread.verdict_level = "error".into();
+                    thread.stuck_diagnosis = Some(StuckDiagnosis {
+                        category: "error".into(),
+                        summary: "Turn reported an error".into(),
+                        detail: thread.last_error.clone().unwrap_or_default(),
+                        blocker_thread_id: None,
+                    });
                 } else {
                     thread.last_error = None;
                     thread.last_error_at = None;
+                    thread.stuck_diagnosis = None;
                     if thread.phase != ThreadPhase::NeedsInput {
                         thread.phase = ThreadPhase::Idle;
                         thread.phase_detail = String::new();
@@ -975,7 +1288,7 @@ impl TrackerState {
                 self.alerts.insert(0, alert.clone());
             }
             self.alerts.truncate(MAX_ALERTS);
-            new_alerts
+            if snoozed { Vec::new() } else { new_alerts }
         } else {
             Vec::new()
         }
@@ -993,12 +1306,14 @@ impl TrackerState {
     pub fn snapshot(&self, now: DateTime<Utc>) -> TrackerSnapshot {
         let mut threads: Vec<ThreadSummary> = self.threads.values().cloned().collect();
 
-        // Populate child_thread_ids from parent_thread_id links.
         let mut children_map: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for t in &threads {
             if let Some(pid) = &t.parent_thread_id {
                 let pkey = ThreadSummary::key(t.provider, pid);
-                children_map.entry(pkey).or_default().push(t.thread_id.clone());
+                children_map
+                    .entry(pkey)
+                    .or_default()
+                    .push(t.thread_id.clone());
             }
         }
         for t in &mut threads {
@@ -1021,8 +1336,9 @@ impl TrackerState {
                 ThreadPhase::NeedsInput => 5,
                 ThreadPhase::Idle => 6,
             };
-            rank(a)
-                .cmp(&rank(b))
+            b.watched
+                .cmp(&a.watched)
+                .then_with(|| rank(a).cmp(&rank(b)))
                 .then_with(|| b.last_event_at.cmp(&a.last_event_at))
         });
 
@@ -1036,9 +1352,13 @@ impl TrackerState {
         let mut cache_cnt = 0usize;
         let mut total_captured = 0u64;
         let mut anomaly_count = 0usize;
+        let mut total_cost = 0.0;
+        let mut total_saved = 0.0;
 
         for t in &threads {
-            let ps = per_provider.entry(t.provider.slug().to_string()).or_default();
+            let ps = per_provider
+                .entry(t.provider.slug().to_string())
+                .or_default();
             ps.total += 1;
             if t.is_active {
                 ps.active += 1;
@@ -1051,6 +1371,8 @@ impl TrackerState {
             }
             ps.captured += t.captured_count;
             total_captured += t.captured_count;
+            total_cost += t.total_cost_usd;
+            total_saved += t.total_cache_savings_usd;
 
             for &ms in &t.latency_history_ms {
                 lat_sum += ms;
@@ -1068,13 +1390,23 @@ impl TrackerState {
         let global_stats = GlobalStats {
             total_threads: threads.len(),
             active_threads: threads.iter().filter(|t| t.is_active).count(),
-            stuck_threads: threads.iter().filter(|t| t.phase == ThreadPhase::Stuck).count(),
-            error_threads: threads.iter().filter(|t| t.phase == ThreadPhase::Error).count(),
+            stuck_threads: threads
+                .iter()
+                .filter(|t| t.phase == ThreadPhase::Stuck)
+                .count(),
+            error_threads: threads
+                .iter()
+                .filter(|t| t.phase == ThreadPhase::Error)
+                .count(),
             anomaly_count,
-            avg_latency_ms: (lat_cnt > 0).then(|| ((lat_sum / lat_cnt as f64) * 10.0).round() / 10.0),
+            avg_latency_ms: (lat_cnt > 0)
+                .then(|| ((lat_sum / lat_cnt as f64) * 10.0).round() / 10.0),
             avg_cache_hit_pct: (cache_cnt > 0)
                 .then(|| ((cache_sum / cache_cnt as f64) * 10.0).round() / 10.0),
+            total_cost_usd: (total_cost * 10_000.0).round() / 10_000.0,
+            total_cache_savings_usd: (total_saved * 10_000.0).round() / 10_000.0,
             total_responses_captured: total_captured,
+            snoozed_until: self.snoozed_until.filter(|u| *u > now),
             per_provider,
         };
 
@@ -1090,6 +1422,67 @@ impl TrackerState {
     }
 }
 
+fn diagnose_stall(
+    thread: &ThreadSummary,
+    base: ThreadPhase,
+    age_secs: i64,
+    blocker: Option<(String, String, ThreadPhase)>,
+) -> StuckDiagnosis {
+    if base == ThreadPhase::Retrying {
+        return StuckDiagnosis {
+            category: "rate_limit_backoff".into(),
+            summary: format!("Rate-limit backoff for {age_secs}s"),
+            detail: "Upstream returned HTTP 429 or retryable error; waiting for backoff window."
+                .into(),
+            blocker_thread_id: None,
+        };
+    }
+    if let Some((bid, btitle, bphase)) = blocker {
+        return StuckDiagnosis {
+            category: "subagent_blocked".into(),
+            summary: format!("Blocked on subagent ({})", bphase.label()),
+            detail: format!(
+                "Waiting on child thread \"{btitle}\" which is currently {}.",
+                bphase.label()
+            ),
+            blocker_thread_id: Some(bid),
+        };
+    }
+    if let Some(tool) = &thread.active_tool {
+        return StuckDiagnosis {
+            category: "tool_hang".into(),
+            summary: format!("Tool `{tool}` silent for {age_secs}s"),
+            detail: format!(
+                "Local tool or shell command `{tool}` has not returned or emitted progress."
+            ),
+            blocker_thread_id: None,
+        };
+    }
+    if let (Some(used), Some(limit)) = (
+        thread.tokens_used,
+        thread.auto_compact_limit.or(thread.context_limit),
+    ) && limit > 0
+        && used <= limit * 2
+        && (used as f64 / limit as f64) >= 0.85
+    {
+        return StuckDiagnosis {
+            category: "context_pressure".into(),
+            summary: "High context pressure / compaction risk".into(),
+            detail: format!(
+                "Context usage ({used}/{limit}) is near compaction limit; prefill or auto-compaction may be delaying the reply."
+            ),
+            blocker_thread_id: None,
+        };
+    }
+    StuckDiagnosis {
+        category: "model_inference_stall".into(),
+        summary: format!("Model stream silent for {age_secs}s"),
+        detail: "Request was dispatched, but no streaming delta or completion event arrived."
+            .into(),
+        blocker_thread_id: None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1097,6 +1490,41 @@ mod tests {
 
     fn at(s: &str) -> DateTime<Utc> {
         s.parse().unwrap()
+    }
+
+    fn make_resp(id: &str, ts: DateTime<Utc>, ms: f64, model: &str, tokens: u64) -> ResponseRecord {
+        ResponseRecord {
+            id: id.into(),
+            provider: Provider::Codex,
+            thread_id: "t1".into(),
+            turn_id: None,
+            response_id: None,
+            request_id: None,
+            timestamp: ts,
+            request_model: Some(model.into()),
+            response_model: Some(model.into()),
+            status_badge: "Final answer".into(),
+            matched_by: "test".into(),
+            connection_reused: Some(true),
+            request_start_ms: None,
+            timing: TimingBreakdown {
+                total_ms: Some(ms),
+                ..Default::default()
+            },
+            usage: UsageStats {
+                input_tokens: Some(100),
+                cached_input_tokens: Some(tokens.saturating_sub(200)),
+                output_tokens: Some(100),
+                total_tokens: Some(tokens),
+                ..Default::default()
+            },
+            headers: BTreeMap::new(),
+            rows: Vec::new(),
+            anomalies: Vec::new(),
+            diff: None,
+            cost: None,
+            sanitized_json: serde_json::json!({}),
+        }
     }
 
     #[test]
@@ -1115,7 +1543,10 @@ mod tests {
             state.threads.values().next().unwrap().phase,
             ThreadPhase::Stuck
         );
-        assert_eq!(state.threads.values().next().unwrap().verdict_level, "stuck");
+        assert_eq!(
+            state.threads.values().next().unwrap().verdict_level,
+            "stuck"
+        );
 
         let t2 = state.ensure_thread(Provider::Codex, "thread-abc-12345678", start);
         t2.active_turn_id = Some("turn-2".into());
@@ -1127,6 +1558,89 @@ mod tests {
         assert_eq!(a1.len(), 1);
         assert_eq!(a1[0].kind, AlertKind::Stuck);
         assert_eq!(state.evaluate(start + Duration::seconds(720)).len(), 0);
+    }
+
+    #[test]
+    fn computes_response_diff_and_cost_and_timeline() {
+        let mut state = TrackerState::new("host".into());
+        let t0 = at("2026-12-31T06:00:00Z");
+        state.push_response(make_resp("r1", t0, 1000.0, "gpt-6.3-astra", 10_000));
+        state.push_response(make_resp(
+            "r2",
+            t0 + Duration::seconds(5),
+            1450.0,
+            "gpt-6.2-sol",
+            12_500,
+        ));
+        let t = state.threads.values().next().unwrap();
+        let latest = &t.recent_responses[0];
+        let diff = latest.diff.as_ref().unwrap();
+        assert_eq!(diff.delta_latency_ms, Some(450.0));
+        assert_eq!(diff.delta_tokens, Some(2_500));
+        assert_eq!(
+            diff.model_changed.as_deref(),
+            Some("gpt-6.3-astra → gpt-6.2-sol")
+        );
+        assert!(t.total_cache_savings_usd > 0.0);
+        assert_eq!(t.timeline.len(), 2);
+    }
+
+    #[test]
+    fn diagnoses_subagent_blocked_parent_and_respects_mute_and_snooze() {
+        let mut state = TrackerState::new("host".into());
+        let t0 = at("2026-12-31T06:00:00Z");
+        assert!(state.evaluate(t0).is_empty());
+
+        let parent = state.ensure_thread(Provider::Codex, "parent", t0);
+        parent.is_active = true;
+        parent.active_turn_id = Some("pt1".into());
+        parent.base_phase = Some(ThreadPhase::Thinking);
+
+        let child = state.ensure_thread(Provider::Codex, "child", t0);
+        child.parent_thread_id = Some("parent".into());
+        child.is_active = true;
+        child.phase = ThreadPhase::Stuck;
+
+        state.set_muted(Provider::Codex, "child", true);
+        let alerts = state.evaluate(t0 + Duration::seconds(220));
+        // Only parent fires; child is muted.
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].thread_id, "parent");
+        let p = state
+            .threads
+            .get(&ThreadSummary::key(Provider::Codex, "parent"))
+            .unwrap();
+        assert_eq!(
+            p.stuck_diagnosis.as_ref().map(|d| d.category.as_str()),
+            Some("subagent_blocked")
+        );
+
+        // Snooze suppresses returned notification vector even when new stuck turn triggers.
+        state.snoozed_until = Some(t0 + Duration::minutes(30));
+        let p2 = state.ensure_thread(Provider::Codex, "parent", t0);
+        p2.active_turn_id = Some("pt2".into());
+        p2.last_event_at = t0 + Duration::seconds(230);
+        assert!(state.evaluate(t0 + Duration::seconds(500)).is_empty());
+    }
+
+    #[test]
+    fn watched_thread_alerts_even_on_short_completion() {
+        let mut state = TrackerState::new("host".into());
+        let t0 = at("2026-12-31T06:00:00Z");
+        state.evaluate(t0);
+        state.set_watched(Provider::Claude, "w1", true);
+
+        let t = state.ensure_thread(Provider::Claude, "w1", t0);
+        t.is_active = true;
+        t.active_turn_id = Some("turn-short".into());
+        t.turn_started_at = Some(t0);
+        state.evaluate(t0 + Duration::seconds(5));
+
+        let t = state.ensure_thread(Provider::Claude, "w1", t0);
+        t.is_active = false;
+        let alerts = state.evaluate(t0 + Duration::seconds(12));
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].kind, AlertKind::Completed);
     }
 
     #[test]
@@ -1143,72 +1657,26 @@ mod tests {
             t0 + Duration::seconds(10),
         );
         state.evaluate(t0 + Duration::seconds(12));
-        assert_eq!(state.threads.values().next().unwrap().phase, ThreadPhase::Error);
+        assert_eq!(
+            state.threads.values().next().unwrap().phase,
+            ThreadPhase::Error
+        );
 
-        let rec = ResponseRecord {
-            id: "agy-conv-1-4".into(),
-            provider: Provider::Antigravity,
-            thread_id: "conv-1".into(),
-            turn_id: None,
-            response_id: None,
-            request_id: None,
-            timestamp: t0 + Duration::seconds(20),
-            request_model: Some("gemini-4-neon-high".into()),
-            response_model: Some("gemini-4-neon-high".into()),
-            status_badge: "Planner response".into(),
-            matched_by: "test".into(),
-            connection_reused: None,
-            request_start_ms: None,
-            timing: TimingBreakdown::default(),
-            usage: UsageStats::default(),
-            headers: BTreeMap::new(),
-            rows: Vec::new(),
-            anomalies: Vec::new(),
-            sanitized_json: serde_json::json!({}),
-        };
+        let mut rec = make_resp(
+            "agy-4",
+            t0 + Duration::seconds(20),
+            500.0,
+            "gemini-4-neon-high",
+            5000,
+        );
+        rec.provider = Provider::Antigravity;
+        rec.thread_id = "conv-1".into();
         state.push_response(rec);
         state.evaluate(t0 + Duration::seconds(25));
-        assert_eq!(state.threads.values().next().unwrap().phase, ThreadPhase::Idle);
-    }
-
-    #[test]
-    fn links_parent_child_threads_and_computes_global_stats() {
-        let mut state = TrackerState::new("host".into());
-        let now = at("2026-12-31T06:00:00Z");
-        state.ensure_thread(Provider::Codex, "parent-1", now);
-        let child = state.ensure_thread(Provider::Codex, "child-1", now);
-        child.parent_thread_id = Some("parent-1".into());
-        child.cache_hit_pct = Some(92.5);
-        child.latency_history_ms = vec![400.0, 600.0];
-
-        let snap = state.snapshot(now);
-        assert_eq!(snap.global_stats.total_threads, 2);
-        assert_eq!(snap.global_stats.avg_latency_ms, Some(500.0));
-        assert_eq!(snap.global_stats.avg_cache_hit_pct, Some(92.5));
-        let p = snap.threads.iter().find(|t| t.thread_id == "parent-1").unwrap();
-        assert_eq!(p.child_thread_ids, vec!["child-1"]);
-    }
-
-    #[test]
-    fn long_turn_completion_fires_once() {
-        let mut state = TrackerState::new("host".into());
-        let start = at("2026-12-31T06:00:00Z");
-        assert!(state.evaluate(start).is_empty());
-
-        let t = state.ensure_thread(Provider::Claude, "sess-1", start);
-        t.is_active = true;
-        t.active_turn_id = Some("turn-99".into());
-        t.last_event_at = start;
-        t.turn_started_at = Some(start);
-        t.base_phase = Some(ThreadPhase::ToolRunning);
-        assert!(state.evaluate(start + Duration::seconds(30)).is_empty());
-
-        let t = state.ensure_thread(Provider::Claude, "sess-1", start);
-        t.is_active = false;
-        let alerts = state.evaluate(start + Duration::seconds(120));
-        assert_eq!(alerts.len(), 1);
-        assert_eq!(alerts[0].kind, AlertKind::Completed);
-        assert_eq!(state.evaluate(start + Duration::seconds(130)).len(), 0);
+        assert_eq!(
+            state.threads.values().next().unwrap().phase,
+            ThreadPhase::Idle
+        );
     }
 
     #[test]

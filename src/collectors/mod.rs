@@ -78,7 +78,8 @@ pub fn open_sqlite_readonly(path: &Path) -> Option<rusqlite::Connection> {
     if !path.exists() {
         return None;
     }
-    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let flags =
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let con = rusqlite::Connection::open_with_flags(path, flags).ok()?;
     let _ = con.busy_timeout(Duration::from_millis(250));
     let _ = con.execute_batch("PRAGMA query_only = ON;");
