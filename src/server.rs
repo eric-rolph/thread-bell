@@ -146,7 +146,7 @@ impl AppShared {
     }
 
     pub async fn dispatch_alerts(&self, alerts: &[AlertEvent]) {
-        if alerts.is_empty() {
+        if alerts.is_empty() || cfg!(test) {
             return;
         }
         let (sound, webhook_url) = {
@@ -739,12 +739,10 @@ async fn xray_test_ip_reminder_handler(
         s.record_injections(vec![item.clone()], Utc::now())
     };
     shared.broadcast_snapshot().await;
-    if !alerts.is_empty() {
-        shared.dispatch_alerts(&alerts).await;
-    }
     Ok(Json(serde_json::json!({
         "ok": true,
         "injection": item,
+        "alert_recorded": !alerts.is_empty(),
     })))
 }
 
@@ -833,7 +831,11 @@ async fn forensics_test_beacon_handler(
         cloaked_first_party: true,
         source: "self_test".into(),
     };
-    let alert = shared.record_beacon(beacon.clone()).await;
+    let alert = {
+        let mut s = shared.state.write().await;
+        s.record_beacon(beacon.clone(), Utc::now())
+    };
+    shared.broadcast_snapshot().await;
     Ok(Json(serde_json::json!({
         "ok": true,
         "beacon": beacon,

@@ -1954,7 +1954,15 @@
       try {
         snapshot = JSON.parse(ev.data);
         const alerts = snapshot.alerts || [];
-        if (!alertsInitialized) { alerts.forEach(a => seenAlertIds.add(a.id)); alertsInitialized = true; }
+        if (!alertsInitialized) {
+          alerts.forEach(a => seenAlertIds.add(a.id));
+          alertsInitialized = true;
+          const deepTab = qs.get("tab");
+          if (deepTab && ["inspector", "stream", "audit", "pulse", "xray"].includes(deepTab)) {
+            viewMode = deepTab;
+            updateViewMode();
+          }
+        }
         else {
           const fresh = alerts.filter(a => !seenAlertIds.has(a.id));
           if (fresh.length) { fresh.forEach(a => seenAlertIds.add(a.id)); if (chimeOn) playBellChime(fresh.some(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon")); }

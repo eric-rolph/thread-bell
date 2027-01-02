@@ -112,7 +112,11 @@ pub fn one(alert: &AlertEvent, dashboard_url: &str) -> Toast {
         .map(|m| format!("{m} · "))
         .unwrap_or_default();
     let body = shorten(&format!("{model_part}{}", alert.detail), MAX_BODY_CHARS);
-    let url = format!("{dashboard_url}?thread={}", alert.thread_id);
+    let url = match alert.kind {
+        AlertKind::TrackingBeacon => format!("{dashboard_url}?tab=audit"),
+        AlertKind::GlobalDegradation => format!("{dashboard_url}?tab=pulse"),
+        _ => format!("{dashboard_url}?thread={}", alert.thread_id),
+    };
     let tag = match alert.kind {
         AlertKind::TrackingBeacon => "tracking-beacon",
         AlertKind::GlobalDegradation => "global-pulse",
