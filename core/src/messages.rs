@@ -211,6 +211,7 @@ mod tests {
             detail: "No backend event for 195s".into(),
             timestamp: Utc::now(),
             acknowledged: false,
+            evidence: None,
         };
         let t = from_alerts(std::slice::from_ref(&a), "http://127.0.0.1:17840").unwrap();
         assert_eq!(t.title, "Codex may be stuck");

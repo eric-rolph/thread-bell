@@ -41,6 +41,7 @@ pub struct AppShared {
     pub wire_seq: Arc<AtomicU64>,
     pub http_client: reqwest::Client,
     pub suppress_os_notifications: bool,
+    pub alert_log: Arc<crate::log_rotate::RotatingAlertLog>,
 }
 
 impl AppShared {
@@ -52,6 +53,7 @@ impl AppShared {
         observer_port: u16,
     ) -> Self {
         let (updates_tx, _) = broadcast::channel(64);
+        let alert_log = Arc::new(crate::log_rotate::RotatingAlertLog::new(&data_dir));
         Self {
             state: Arc::new(RwLock::new(state)),
             updates_tx,
@@ -62,6 +64,7 @@ impl AppShared {
             wire_seq: Arc::new(AtomicU64::new(1)),
             http_client: reqwest::Client::new(),
             suppress_os_notifications: false,
+            alert_log,
         }
     }
 
@@ -147,8 +150,23 @@ impl AppShared {
         }
     }
 
+    pub async fn persist_alerts(&self, alerts: &[AlertEvent]) {
+        if alerts.is_empty() || cfg!(test) {
+            return;
+        }
+        if let Ok(mut stats) = self.alert_log.append_alerts(alerts) {
+            let mut s = self.state.write().await;
+            stats.persisted_count = s.alerts.len();
+            s.alert_log = stats;
+        }
+    }
+
     pub async fn dispatch_alerts(&self, alerts: &[AlertEvent]) {
-        if alerts.is_empty() || cfg!(test) || self.suppress_os_notifications {
+        if alerts.is_empty() || cfg!(test) {
+            return;
+        }
+        self.persist_alerts(alerts).await;
+        if self.suppress_os_notifications {
             return;
         }
         let (sound, webhook_url) = {
@@ -216,6 +234,8 @@ pub fn build_router(shared: AppShared) -> Router {
         .route("/api/v1/alerts/test", post(alert_test_handler))
         .route("/api/v1/alerts/snooze", post(alert_snooze_handler))
         .route("/api/v1/alerts/{id}/ack", post(alert_ack_handler))
+        .route("/api/v1/alerts/{id}/evidence", get(alert_evidence_handler))
+        .route("/api/v1/logs/alerts", get(logs_alerts_handler))
         .route(
             "/api/v1/threads/{provider}/{thread_id}/watch",
             post(thread_watch_handler),
@@ -482,6 +502,60 @@ async fn alert_ack_handler(
     Ok(Json(serde_json::json!({ "ok": ok })))
 }
 
+async fn alert_evidence_handler(
+    State(shared): State<AppShared>,
+    Path(id): Path<String>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, q.token.as_deref()).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let (found, log_stats) = {
+        let s = shared.state.read().await;
+        (
+            s.alerts.iter().find(|a| a.id == id).cloned(),
+            s.alert_log.clone(),
+        )
+    };
+    let alert = found.or_else(|| {
+        shared
+            .alert_log
+            .load_recent(500)
+            .0
+            .into_iter()
+            .find(|a| a.id == id)
+    });
+    let Some(alert) = alert else {
+        return Err(StatusCode::NOT_FOUND);
+    };
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "alert": alert,
+        "log": log_stats,
+    })))
+}
+
+async fn logs_alerts_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Result<impl IntoResponse, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, q.token.as_deref()).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let body = shared.alert_log.read_tail_jsonl(512 * 1024);
+    Ok((
+        [
+            ("content-type", "application/x-ndjson; charset=utf-8"),
+            ("content-disposition", "inline; filename=\"alerts.jsonl\""),
+        ],
+        body,
+    ))
+}
+
 #[derive(Deserialize)]
 struct SnoozeBody {
     minutes: u32,
@@ -740,10 +814,12 @@ async fn xray_test_ip_reminder_handler(
         let mut s = shared.state.write().await;
         s.record_injections(vec![item.clone()], Utc::now())
     };
+    shared.persist_alerts(&alerts).await;
     shared.broadcast_snapshot().await;
     Ok(Json(serde_json::json!({
         "ok": true,
         "injection": item,
+        "alert_id": alerts.first().map(|a| a.id.clone()),
         "alert_recorded": !alerts.is_empty(),
     })))
 }
@@ -837,6 +913,9 @@ async fn forensics_test_beacon_handler(
         let mut s = shared.state.write().await;
         s.record_beacon(beacon.clone(), Utc::now())
     };
+    if let Some(a) = &alert {
+        shared.persist_alerts(std::slice::from_ref(a)).await;
+    }
     shared.broadcast_snapshot().await;
     Ok(Json(serde_json::json!({
         "ok": true,
@@ -1420,5 +1499,60 @@ mod tests {
                 .unwrap();
         assert!(val["xray"]["interference_count"].as_u64().unwrap_or(0) >= 1);
         assert_eq!(val["xray"]["recent_interference"][0]["kind"], "ip_reminder");
+    }
+
+    #[tokio::test]
+    async fn alert_evidence_and_logs_endpoints_return_structured_evidence() {
+        let shared = test_shared("v23-evidence-token-1");
+        let app = build_router(shared);
+        let lo: SocketAddr = "127.0.0.1:50009".parse().unwrap();
+
+        let post = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/injections/test-ip-reminder",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(post.status(), StatusCode::OK);
+        let pval: serde_json::Value =
+            serde_json::from_slice(&to_bytes(post.into_body(), 1024 * 1024).await.unwrap())
+                .unwrap();
+        let aid = pval["alert_id"].as_str().expect("alert_id");
+
+        let ev = app
+            .clone()
+            .oneshot(req_with_addr(
+                "GET",
+                &format!("/api/v1/alerts/{aid}/evidence"),
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(ev.status(), StatusCode::OK);
+        let eval: serde_json::Value =
+            serde_json::from_slice(&to_bytes(ev.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+        assert_eq!(
+            eval["alert"]["evidence"]["rule"],
+            "silent_interference:ip_reminder"
+        );
+        assert!(
+            eval["alert"]["evidence"]["snippet"]
+                .as_str()
+                .unwrap_or("")
+                .contains("copyrighted material")
+        );
+
+        let logs = app
+            .oneshot(req_with_addr("GET", "/api/v1/logs/alerts", lo, None, None))
+            .await
+            .unwrap();
+        assert_eq!(logs.status(), StatusCode::OK);
     }
 }

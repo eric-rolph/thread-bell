@@ -201,6 +201,40 @@ pub fn run_xray_cli() -> Result<(), String> {
     Ok(())
 }
 
+pub fn run_logs_cli(dir: &Path) -> Result<(), String> {
+    let log = crate::log_rotate::RotatingAlertLog::new(dir);
+    let (recent, stats) = log.load_recent(20);
+    println!("Thread Bell Rotating Alert Log");
+    println!("  Path:    {}", stats.path);
+    println!(
+        "  Size:    {:.1} KB / {:.1} MB max ({} file(s) × {:.0} MB rotation)",
+        stats.total_bytes as f64 / 1024.0,
+        stats.max_total_bytes as f64 / 1_048_576.0,
+        stats.max_files,
+        stats.max_file_bytes as f64 / 1_048_576.0
+    );
+    println!("  Rotated: {} archived file(s)", stats.rotated_files);
+    println!("\nMost recent persisted alerts ({}):", recent.len());
+    for a in recent.iter().take(15) {
+        let ev = a.evidence.as_ref();
+        let rule = ev.map(|e| e.rule.as_str()).unwrap_or("legacy");
+        let src = ev.map(|e| e.source.as_str()).unwrap_or("—");
+        let meas = ev.map(|e| e.measured.as_str()).unwrap_or("—");
+        println!(
+            "\n  [{}] {} · {:?} · {}\n    rule:     {}\n    measured: {}\n    source:   {}\n    detail:   {}",
+            a.timestamp.to_rfc3339(),
+            a.provider.name(),
+            a.kind,
+            a.title,
+            rule,
+            meas,
+            src,
+            a.detail
+        );
+    }
+    Ok(())
+}
+
 pub fn run_pulse_cli() -> Result<(), String> {
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let client = reqwest::Client::new();
@@ -271,6 +305,10 @@ pub fn run_headless(
     state.watched_threads = cfg.watched_threads.iter().cloned().collect();
     state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
+    let init_log = crate::log_rotate::RotatingAlertLog::new(&dir);
+    let (loaded_alerts, log_stats) = init_log.load_recent(200);
+    state.alerts = loaded_alerts;
+    state.alert_log = log_stats;
     let mut shared = AppShared::new(state, dir, cfg, port, observer_port);
     shared.suppress_os_notifications = no_notifications;
 
@@ -332,6 +370,10 @@ pub fn run_tray(
     initial_state.watched_threads = cfg.watched_threads.iter().cloned().collect();
     initial_state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
+    let init_log = crate::log_rotate::RotatingAlertLog::new(&dir);
+    let (loaded_alerts, log_stats) = init_log.load_recent(200);
+    initial_state.alerts = loaded_alerts;
+    initial_state.alert_log = log_stats;
     let mut shared = AppShared::new(initial_state, dir.clone(), cfg.clone(), port, observer_port);
     shared.suppress_os_notifications = no_notifications;
 

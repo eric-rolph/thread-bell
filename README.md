@@ -54,11 +54,14 @@ scoop install thread-bell
 .\thread-bell.exe --audit             # Read-only forensic privacy & beacon audit report
 .\thread-bell.exe --pulse             # Live global model status & API edge probes (NerfCheck)
 .\thread-bell.exe --xray              # 4-layer hidden context, ASAR archive & interference X-Ray
+.\thread-bell.exe --logs              # Rotating alert log status (5 MiB max) & recent evidence
 .\thread-bell.exe --serve --bind-lan  # Headless + LAN pairing for iOS/Android
 ```
 
 ## What it does
 
+- **Verifiable Alert Evidence & Click-Through Inspector**: every alert records structured `AlertEvidence` (`rule`, `measured`, `threshold`, `source`, redacted `snippet`, optional `reference_url`, `recommended_action`). Clicking any notification or **Inspect evidence** opens that alert's Evidence Drawer + `/api/v1/alerts/{id}/evidence` JSON link.
+- **Hard-Capped 5 MiB Rotating Alert Log**: append-only SSD-safe JSONL log (`<data_dir>/logs/alerts.jsonl`, **5 files × 1 MiB = 5 MiB max**) persists alerts across restarts, visible in the Alert History bar, `GET /api/v1/logs/alerts`, and `thread-bell --logs`.
 - **4-Layer Hidden Context, ASAR Archive & Silent Interference X-Ray**: `Hidden Context` tab (`x`) and `--xray` CLI inspect (1) baked-in desktop archives (`app.asar` & `ion-dist.asar` marker counts + policy filenames across Claude, Codex, and Antigravity), (2) runtime XML & attachment injections (`system-reminder`, `SYSTEM_MESSAGE`, `INSTRUCTIONS`, `critical_system_reminder`, `thinking_drop`, `deferred_tools_record`), (3) server-side steering (`ip_reminder`, `safety_buffering`, `refusal`), and (4) token-burn loops.
 - **Global Pulse (NerfCheck Integration)**: `Global Pulse` tab (`g`) and `--pulse` CLI pull read-only, zero-key model/harness regression telemetry and 9 API edge latency probes from [nerfcheck.com](https://www.nerfcheck.com) (`1.3×` calm band, `2.2×` spike band, pure-SVG area chart, zero user data sent).
 - **"Is It Just Me?" Stall Correlation**: every thread's verdict card checks whether its active model or provider API edge probe is seeing a global spike or latency issue, with one-click jump to Global Pulse.

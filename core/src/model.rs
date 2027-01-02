@@ -484,6 +484,40 @@ impl AlertKind {
     }
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AlertEvidence {
+    /// Exact rule name / condition that triggered this alert.
+    pub rule: String,
+    /// Measured observation (e.g. "silent 195s", "25.3x calm baseline", "HTTP 429").
+    pub measured: String,
+    /// Configured or canonical threshold (e.g. ">= 180s thinking_stuck_secs", "> 2.2x spike band").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<String>,
+    /// Local file, SQLite table, wire proxy, or external API that produced the observation.
+    pub source: String,
+    /// Redacted raw snippet / diagnosis / preview proving why the alert fired.
+    pub snippet: String,
+    /// Optional external reference URL (e.g. NerfCheck model status page).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reference_url: Option<String>,
+    /// Concise plain-English action the user can take.
+    pub recommended_action: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AlertLogStats {
+    pub path: String,
+    pub active_bytes: u64,
+    pub total_bytes: u64,
+    pub rotated_files: usize,
+    pub max_file_bytes: u64,
+    pub max_files: usize,
+    pub max_total_bytes: u64,
+    pub persisted_count: usize,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AlertEvent {
     pub id: String,
@@ -500,6 +534,8 @@ pub struct AlertEvent {
     pub timestamp: DateTime<Utc>,
     #[serde(default)]
     pub acknowledged: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<AlertEvidence>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -637,6 +673,8 @@ pub struct TrackerSnapshot {
     pub pulse: crate::pulse::GlobalPulse,
     #[serde(default)]
     pub xray: crate::injections::XraySummary,
+    #[serde(default)]
+    pub alert_log: AlertLogStats,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -648,6 +686,8 @@ pub struct TrackerState {
     pub observer: ObserverState,
     pub threads: BTreeMap<String, ThreadSummary>,
     pub alerts: Vec<AlertEvent>,
+    #[serde(default)]
+    pub alert_log: AlertLogStats,
     #[serde(default)]
     pub forensics: crate::forensics::ForensicAudit,
     #[serde(default)]
@@ -849,6 +889,22 @@ impl TrackerState {
                             detail: item.preview.clone(),
                             timestamp: now,
                             acknowledged: false,
+                            evidence: Some(AlertEvidence {
+                                rule: format!("silent_interference:{}", item.kind),
+                                measured: format!(
+                                    "~{} est. tokens ({} chars)",
+                                    item.est_tokens, item.chars
+                                ),
+                                threshold: Some("alert_on_interference=true".into()),
+                                source: format!(
+                                    "{} transcript ({})",
+                                    item.provider.name(),
+                                    item.source
+                                ),
+                                snippet: item.preview.clone(),
+                                reference_url: None,
+                                recommended_action: item.about.clone(),
+                            }),
                         };
                         self.alerts.insert(0, alert.clone());
                         self.alerts.truncate(MAX_ALERTS);
@@ -895,6 +951,14 @@ impl TrackerState {
             }
             self.alerted_keys.insert(key);
             self.alert_seq = self.alert_seq.saturating_add(1);
+            let ref_url = self
+                .pulse
+                .models
+                .iter()
+                .chain(self.pulse.tools.iter())
+                .find(|e| e.id == gc.entry_id)
+                .map(|e| e.url.clone())
+                .filter(|u| u.starts_with("https://"));
             let alert = AlertEvent {
                 id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
                 provider,
@@ -904,9 +968,20 @@ impl TrackerState {
                 title: format!("{} ({})", gc.name, gc.status.replace('_', " ")),
                 model,
                 elapsed_secs: 0,
-                detail: gc.summary,
+                detail: gc.summary.clone(),
                 timestamp: now,
                 acknowledged: false,
+                evidence: Some(AlertEvidence {
+                    rule: "global_pulse:nerf_spike".into(),
+                    measured: format!("{:.1}x calm baseline ({})", gc.calm_multiplier, gc.status),
+                    threshold: Some("> 2.2x spike band".into()),
+                    source: "NerfCheck GET /api/status + /api/v1/probes".into(),
+                    snippet: gc.summary,
+                    reference_url: ref_url,
+                    recommended_action:
+                        "Consider switching models or waiting for upstream recovery before retrying."
+                            .into(),
+                }),
             };
             self.alerts.insert(0, alert.clone());
             emitted.push(alert);
@@ -931,6 +1006,8 @@ impl TrackerState {
         let is_cloaked = beacon.cloaked_first_party;
         let beacon_id = beacon.id.clone();
         let beacon_host = beacon.host.clone();
+        let beacon_path = beacon.path.clone();
+        let beacon_source = beacon.source.clone();
         let beacon_tracker = beacon.tracker_name.clone();
         let beacon_params = beacon.param_count;
         let beacon_status = beacon.status_code;
@@ -957,7 +1034,7 @@ impl TrackerState {
                     kind: AlertKind::TrackingBeacon,
                     thread_id: format!("beacon:{beacon_host}"),
                     turn_id: None,
-                    title: beacon_tracker,
+                    title: beacon_tracker.clone(),
                     model: None,
                     elapsed_secs: (now - beacon_ts).num_seconds().max(0),
                     detail: format!(
@@ -965,6 +1042,19 @@ impl TrackerState {
                     ),
                     timestamp: now,
                     acknowledged: false,
+                    evidence: Some(AlertEvidence {
+                        rule: "cloaked_first_party_beacon".into(),
+                        measured: format!("{beacon_params} query params ({status_str})"),
+                        threshold: Some("cloaked_first_party=true".into()),
+                        source: format!("{beacon_source} ({beacon_host}{beacon_path})"),
+                        snippet: format!(
+                            "{beacon_tracker} -> {beacon_host}{beacon_path} ({beacon_params} params, query stripped)"
+                        ),
+                        reference_url: None,
+                        recommended_action: format!(
+                            "Add ||{beacon_host}^ to Brave Shields / uBlock custom filters."
+                        ),
+                    }),
                 };
                 self.alerts.insert(0, alert.clone());
                 self.alerts.truncate(MAX_ALERTS);
@@ -1345,6 +1435,16 @@ impl TrackerState {
             self.alerted_keys.insert(dedup_key);
             if !is_muted && self.settings.wants_alert(provider, kind) {
                 self.alert_seq = self.alert_seq.saturating_add(1);
+                let src = match provider {
+                    Provider::Codex => "~/.codex/logs_2.sqlite",
+                    Provider::Claude => "~/.claude/projects/*.jsonl",
+                    Provider::Antigravity => "~/.gemini/antigravity/brain/*/transcript.jsonl",
+                };
+                let action = if kind == AlertKind::RateLimited {
+                    "Wait for backoff or switch model/account."
+                } else {
+                    "Inspect the thread's latest response and local tool logs."
+                };
                 let alert = AlertEvent {
                     id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
                     provider,
@@ -1354,9 +1454,18 @@ impl TrackerState {
                     title: model.0,
                     model: model.1,
                     elapsed_secs: 0,
-                    detail,
+                    detail: detail.clone(),
                     timestamp: now,
                     acknowledged: false,
+                    evidence: Some(AlertEvidence {
+                        rule: format!("provider_signal:{kind:?}"),
+                        measured: format!("{kind:?}"),
+                        threshold: Some("matched error/rate-limit pattern".into()),
+                        source: src.into(),
+                        snippet: detail,
+                        reference_url: None,
+                        recommended_action: action.into(),
+                    }),
                 };
                 self.pending_alerts.push(alert);
             }
@@ -1477,6 +1586,16 @@ impl TrackerState {
                         self.alerted_keys.insert(dk);
                         if !is_muted && settings.wants_alert(thread.provider, AlertKind::Stuck) {
                             self.alert_seq = self.alert_seq.saturating_add(1);
+                            let diag_ref = thread.stuck_diagnosis.as_ref();
+                            let diag_cat = diag_ref
+                                .map(|d| d.category.as_str())
+                                .unwrap_or("silence_timeout");
+                            let diag_sum = diag_ref
+                                .map(|d| d.summary.clone())
+                                .unwrap_or_else(|| format!("No backend event for {age_secs}s"));
+                            let diag_det = diag_ref
+                                .map(|d| d.detail.clone())
+                                .unwrap_or_else(|| diag_sum.clone());
                             new_alerts.push(AlertEvent {
                                 id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
                                 provider: thread.provider,
@@ -1486,13 +1605,21 @@ impl TrackerState {
                                 title: thread.title.clone(),
                                 model: thread.model.clone(),
                                 elapsed_secs: age_secs,
-                                detail: thread
-                                    .stuck_diagnosis
-                                    .as_ref()
-                                    .map(|d| d.summary.clone())
-                                    .unwrap_or_else(|| format!("No backend event for {age_secs}s")),
+                                detail: diag_sum.clone(),
                                 timestamp: now,
                                 acknowledged: false,
+                                evidence: Some(AlertEvidence {
+                                    rule: format!("stall_timeout:{diag_cat}"),
+                                    measured: format!(
+                                        "silent {age_secs}s (phase: {})",
+                                        base.label()
+                                    ),
+                                    threshold: Some(format!(">= {stuck_s}s stuck threshold")),
+                                    source: format!("{} local session monitor", thread.provider.name()),
+                                    snippet: format!("{diag_sum}: {diag_det}"),
+                                    reference_url: None,
+                                    recommended_action: "Check whether a local tool/subagent is hung or cancel & retry the turn.".into(),
+                                }),
                             });
                         }
                     }
@@ -1518,6 +1645,15 @@ impl TrackerState {
                             && settings.wants_alert(thread.provider, AlertKind::SuspectStall)
                         {
                             self.alert_seq = self.alert_seq.saturating_add(1);
+                            let diag_ref = thread.stuck_diagnosis.as_ref();
+                            let diag_cat = diag_ref
+                                .map(|d| d.category.as_str())
+                                .unwrap_or("silence_warn");
+                            let diag_det = diag_ref
+                                .map(|d| format!("{}: {}", d.summary, d.detail))
+                                .unwrap_or_else(|| {
+                                    format!("Quiet for {age_secs}s while {}", base.label())
+                                });
                             new_alerts.push(AlertEvent {
                                 id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
                                 provider: thread.provider,
@@ -1530,6 +1666,15 @@ impl TrackerState {
                                 detail: format!("Quiet for {age_secs}s — still monitoring"),
                                 timestamp: now,
                                 acknowledged: false,
+                                evidence: Some(AlertEvidence {
+                                    rule: format!("suspect_stall:{diag_cat}"),
+                                    measured: format!("silent {age_secs}s (phase: {})", base.label()),
+                                    threshold: Some(format!(">= {warn_s}s warn threshold")),
+                                    source: format!("{} local session monitor", thread.provider.name()),
+                                    snippet: diag_det,
+                                    reference_url: None,
+                                    recommended_action: "Watch the silence bar; Thread Bell will escalate if no event arrives.".into(),
+                                }),
                             });
                         }
                     }
@@ -1578,6 +1723,19 @@ impl TrackerState {
                                     || settings.wants_alert(thread.provider, AlertKind::Completed))
                             {
                                 self.alert_seq = self.alert_seq.saturating_add(1);
+                                let done_rule = if is_watched {
+                                    "watched_turn_completed"
+                                } else {
+                                    "long_turn_completed"
+                                };
+                                let done_thresh = if is_watched {
+                                    "thread watched".to_string()
+                                } else {
+                                    format!(
+                                        ">= {}s min_complete_alert_secs",
+                                        settings.min_complete_alert_secs
+                                    )
+                                };
                                 new_alerts.push(AlertEvent {
                                     id: format!(
                                         "alert-{}-{}",
@@ -1598,6 +1756,25 @@ impl TrackerState {
                                     },
                                     timestamp: now,
                                     acknowledged: false,
+                                    evidence: Some(AlertEvidence {
+                                        rule: done_rule.into(),
+                                        measured: format!("duration {duration_secs}s"),
+                                        threshold: Some(done_thresh),
+                                        source: format!(
+                                            "{} local session monitor",
+                                            thread.provider.name()
+                                        ),
+                                        snippet: format!(
+                                            "Turn completed on {} after {duration_secs}s",
+                                            thread
+                                                .model
+                                                .as_deref()
+                                                .unwrap_or(thread.provider.name())
+                                        ),
+                                        reference_url: None,
+                                        recommended_action:
+                                            "Review the completed reply in the thread.".into(),
+                                    }),
                                 });
                             }
                         }
@@ -1839,6 +2016,7 @@ impl TrackerState {
             forensics: self.forensics.clone(),
             pulse: self.pulse.clone(),
             xray,
+            alert_log: self.alert_log.clone(),
         }
     }
 }
@@ -2111,5 +2289,66 @@ mod tests {
         assert!(state.observer.active);
         state.evaluate(start + Duration::minutes(6));
         assert!(!state.observer.active);
+    }
+
+    #[test]
+    fn emitted_alerts_include_structured_evidence() {
+        let mut state = TrackerState::new("host".into());
+        let t0 = at("2027-01-02T00:00:00Z");
+        state.ensure_thread(Provider::Codex, "c1", t0);
+        let _ = state.evaluate(t0);
+
+        let beacon = crate::forensics::BeaconEvent {
+            id: "b-ev-1".into(),
+            timestamp: t0 + Duration::seconds(5),
+            provider: Some(Provider::Claude),
+            host: "s-cdn.anthropic.com".into(),
+            path: "/images/b.gif".into(),
+            tracker_name: "Sift + FingerprintJS (cloaked)".into(),
+            category: "fingerprinting".into(),
+            status_code: Some(200),
+            param_count: 78,
+            cloaked_first_party: true,
+            source: "wire_observer".into(),
+        };
+        let b_alert = state
+            .record_beacon(beacon, t0 + Duration::seconds(5))
+            .unwrap();
+        let ev = b_alert.evidence.expect("beacon evidence");
+        assert_eq!(ev.rule, "cloaked_first_party_beacon");
+        assert!(ev.source.contains("s-cdn.anthropic.com/images/b.gif"));
+        assert!(ev.snippet.contains("78 params"));
+
+        let inj = crate::injections::build_injection(
+            "i-ev-1".into(),
+            Provider::Claude,
+            "s1".into(),
+            "ip_reminder",
+            "Anthropic",
+            "automated reminder about copyrighted material",
+            t0 + Duration::seconds(10),
+        );
+        let i_alerts = state.record_injections(vec![inj], t0 + Duration::seconds(10));
+        let iev = i_alerts[0]
+            .evidence
+            .as_ref()
+            .expect("interference evidence");
+        assert_eq!(iev.rule, "silent_interference:ip_reminder");
+        assert!(iev.snippet.contains("copyrighted material"));
+
+        state.record_signal(
+            Provider::Codex,
+            "c1",
+            None,
+            AlertKind::RateLimited,
+            "status=429 Too Many Requests".into(),
+            t0 + Duration::seconds(12),
+        );
+        let sig_ev = state.pending_alerts[0]
+            .evidence
+            .as_ref()
+            .expect("signal evidence");
+        assert_eq!(sig_ev.source, "~/.codex/logs_2.sqlite");
+        assert!(sig_ev.snippet.contains("429"));
     }
 }

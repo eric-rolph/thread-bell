@@ -2,6 +2,7 @@
 
 mod app;
 mod collectors;
+mod log_rotate;
 mod observer;
 mod platform;
 mod server;
@@ -20,6 +21,7 @@ fn main() {
     let mut audit = false;
     let mut pulse = false;
     let mut xray = false;
+    let mut logs = false;
     let mut test_notif = false;
     let mut uninstall = false;
     let mut version = false;
@@ -36,6 +38,7 @@ fn main() {
             "--audit" => audit = true,
             "--pulse" => pulse = true,
             "--xray" => xray = true,
+            "--logs" => logs = true,
             "--test-notification" => test_notif = true,
             "--uninstall" => uninstall = true,
             "--version" => version = true,
@@ -63,6 +66,7 @@ fn main() {
                        --audit              Run read-only local forensic privacy & beacon audit\n\
                        --pulse              Fetch live global model status & API edge probes (NerfCheck)\n\
                        --xray               4-layer hidden context, ASAR archive & interference X-Ray\n\
+                       --logs               Show rotating alert log status & recent alert evidence\n\
                        --port <N>           Dashboard/API port (default 17840)\n\
                        --observer-port <N>  Wire Observer proxy port (default 17842)\n\
                        --bind-lan           Bind 0.0.0.0 for iOS/Android pairing\n\
@@ -98,6 +102,8 @@ fn main() {
         app::run_pulse_cli()
     } else if xray {
         app::run_xray_cli()
+    } else if logs {
+        app::run_logs_cli(&dir)
     } else if check {
         app::run_check_cli()
     } else if test_notif {

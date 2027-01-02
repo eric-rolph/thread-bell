@@ -35,9 +35,10 @@ global model/API outages. No local user IDs, thread titles, prompts, or credenti
 proprietary prompt bodies. Runtime inspection extracts only hidden harness/server tags and attachment
 metadata (excluding `<USER_REQUEST>` raw user prompts), and redacts all previews locally.
 
-**What it stores.** Only your alert settings and local pairing token are written to your OS app data
-directory (`%LOCALAPPDATA%\Thread Bell` on Windows, `~/Library/Application Support/Thread Bell` on
-macOS). Run `thread-bell --uninstall` to remove them.
+**What it stores.** Only your alert settings, local pairing token, and a hard-capped rotating alert
+evidence log (`logs/alerts.jsonl`, **5 files × 1 MiB = 5 MiB max**, secrets redacted, append-only)
+are written to your OS app data directory (`%LOCALAPPDATA%\Thread Bell` on Windows,
+`~/Library/Application Support/Thread Bell` on macOS). Run `thread-bell --uninstall` to remove them.
 
 Questions: open an issue at <https://github.com/eric-rolph/thread-bell/issues>.
 
