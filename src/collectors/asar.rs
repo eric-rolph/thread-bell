@@ -53,7 +53,7 @@ pub fn scan_local_archives() -> Vec<AsarArchiveReport> {
 }
 
 fn discover_candidates() -> Vec<Candidate> {
-    let mut out = Vec::new();
+    let mut out: Vec<Candidate> = Vec::new();
     #[cfg(windows)]
     {
         if let Some(local_app) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
@@ -120,7 +120,7 @@ fn discover_candidates() -> Vec<Candidate> {
                 };
                 for asar_name in ["app.asar", "ion-dist.asar"] {
                     let p = loc.join("app").join("resources").join(asar_name);
-                    if p.exists() && !out.iter().any(|c| c.path == p) {
+                    if p.exists() && !out.iter().any(|c: &Candidate| c.path == p) {
                         out.push(Candidate {
                             provider,
                             app_name: app_name.clone(),
@@ -153,7 +153,7 @@ fn discover_candidates() -> Vec<Candidate> {
                         .join(app_dir)
                         .join("Contents/Resources")
                         .join(asar_name);
-                    if p.exists() && !out.iter().any(|c| c.path == p) {
+                    if p.exists() && !out.iter().any(|c: &Candidate| c.path == p) {
                         out.push(Candidate {
                             provider: Some(provider),
                             app_name: app_name.into(),
