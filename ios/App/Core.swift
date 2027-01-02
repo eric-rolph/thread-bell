@@ -86,6 +86,23 @@ enum Core {
         var id: String { "\(provider):\(threadId)" }
     }
 
+    struct AlertEvidence: Decodable {
+        var rule: String
+        var measured: String
+        var threshold: String?
+        var source: String
+        var snippet: String
+        var referenceUrl: String?
+        var recommendedAction: String
+    }
+
+    struct HealthSummary: Decodable {
+        var score: Int
+        var status: String
+        var headline: String
+        var reasons: [String]
+    }
+
     struct AlertItem: Decodable, Identifiable {
         var id: String
         var provider: String
@@ -95,6 +112,8 @@ enum Core {
         var detail: String
         var timestamp: String
         var acknowledged: Bool
+        var isSynthetic: Bool?
+        var evidence: AlertEvidence?
     }
 
     struct ObserverState: Decodable {
@@ -134,6 +153,7 @@ enum Core {
         var forensics: ForensicAuditSummary?
         var pulse: GlobalPulseSummary?
         var xray: XraySummary?
+        var health: HealthSummary?
     }
 
     static func process(state: String?, settings: Settings, snapshotJSON: Data, now: Int) -> Output? {

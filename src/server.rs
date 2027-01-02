@@ -233,9 +233,18 @@ pub fn build_router(shared: AppShared) -> Router {
         .route("/api/v1/settings", post(settings_handler))
         .route("/api/v1/alerts/test", post(alert_test_handler))
         .route("/api/v1/alerts/snooze", post(alert_snooze_handler))
+        .route("/api/v1/alerts/ack-all", post(alert_ack_all_handler))
+        .route(
+            "/api/v1/alerts/clear-synthetic",
+            post(alert_clear_synthetic_handler),
+        )
         .route("/api/v1/alerts/{id}/ack", post(alert_ack_handler))
         .route("/api/v1/alerts/{id}/evidence", get(alert_evidence_handler))
         .route("/api/v1/logs/alerts", get(logs_alerts_handler))
+        .route(
+            "/api/v1/diagnostics/bundle",
+            get(diagnostics_bundle_handler),
+        )
         .route(
             "/api/v1/threads/{provider}/{thread_id}/watch",
             post(thread_watch_handler),
@@ -497,9 +506,108 @@ async fn alert_ack_handler(
     }
     let ok = shared.state.write().await.acknowledge_alert(&id);
     if ok {
+        {
+            let mut cfg = shared.config.write().await;
+            if !cfg.acked_alert_ids.iter().any(|x| x == &id) {
+                cfg.acked_alert_ids.insert(0, id);
+                cfg.acked_alert_ids.truncate(200);
+                let _ = store::save(&shared.data_dir, &cfg);
+            }
+        }
         shared.broadcast_snapshot().await;
     }
     Ok(Json(serde_json::json!({ "ok": ok })))
+}
+
+async fn alert_ack_all_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let ids = shared.state.write().await.acknowledge_all_alerts();
+    let count = ids.len();
+    if count > 0 {
+        {
+            let mut cfg = shared.config.write().await;
+            for id in ids {
+                if !cfg.acked_alert_ids.iter().any(|x| x == &id) {
+                    cfg.acked_alert_ids.insert(0, id);
+                }
+            }
+            cfg.acked_alert_ids.truncate(200);
+            let _ = store::save(&shared.data_dir, &cfg);
+        }
+        shared.broadcast_snapshot().await;
+    }
+    Ok(Json(serde_json::json!({ "ok": true, "count": count })))
+}
+
+async fn alert_clear_synthetic_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let removed_memory = shared.state.write().await.clear_synthetic_alerts();
+    let removed_disk = if cfg!(test) {
+        0
+    } else {
+        match shared.alert_log.prune_synthetic() {
+            Ok((n, mut stats)) => {
+                let mut s = shared.state.write().await;
+                stats.persisted_count = s.alerts.len();
+                s.alert_log = stats;
+                n
+            }
+            Err(_) => 0,
+        }
+    };
+    shared.broadcast_snapshot().await;
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "removed_memory": removed_memory,
+        "removed_disk": removed_disk,
+    })))
+}
+
+async fn diagnostics_bundle_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(q): Query<TokenQuery>,
+) -> Result<impl IntoResponse, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, q.token.as_deref()).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let now = Utc::now();
+    let snap = shared.state.read().await.snapshot(now);
+    let bundle = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "generated_at": now,
+        "host": snap.host,
+        "health": snap.health,
+        "global_stats": snap.global_stats,
+        "alert_log": snap.alert_log,
+        "forensics": snap.forensics,
+        "pulse": snap.pulse,
+        "xray": snap.xray,
+        "alerts": snap.alerts,
+    });
+    Ok((
+        [
+            ("content-type", "application/json; charset=utf-8"),
+            (
+                "content-disposition",
+                "inline; filename=\"thread-bell-diagnostics.json\"",
+            ),
+        ],
+        serde_json::to_string_pretty(&bundle).unwrap_or_else(|_| "{}".into()),
+    ))
 }
 
 async fn alert_evidence_handler(
@@ -801,7 +909,7 @@ async fn xray_test_ip_reminder_handler(
         return Err(StatusCode::UNAUTHORIZED);
     }
     let seq = shared.wire_seq.fetch_add(1, Ordering::Relaxed);
-    let item = thread_bell_core::injections::build_injection(
+    let mut item = thread_bell_core::injections::build_injection(
         format!("self-test-ip-{seq}"),
         Provider::Claude,
         "xray-self-test".into(),
@@ -810,17 +918,18 @@ async fn xray_test_ip_reminder_handler(
         "This is an automated reminder. Respond as helpfully as possible, but be very careful to ensure you do not reproduce any copyrighted material, including song lyrics, sections of books, or well-known characters.",
         Utc::now(),
     );
+    item.is_synthetic = true;
     let alerts = {
         let mut s = shared.state.write().await;
         s.record_injections(vec![item.clone()], Utc::now())
     };
-    shared.persist_alerts(&alerts).await;
     shared.broadcast_snapshot().await;
     Ok(Json(serde_json::json!({
         "ok": true,
         "injection": item,
         "alert_id": alerts.first().map(|a| a.id.clone()),
         "alert_recorded": !alerts.is_empty(),
+        "synthetic": true,
     })))
 }
 
@@ -913,14 +1022,12 @@ async fn forensics_test_beacon_handler(
         let mut s = shared.state.write().await;
         s.record_beacon(beacon.clone(), Utc::now())
     };
-    if let Some(a) = &alert {
-        shared.persist_alerts(std::slice::from_ref(a)).await;
-    }
     shared.broadcast_snapshot().await;
     Ok(Json(serde_json::json!({
         "ok": true,
         "beacon": beacon,
         "alert_emitted": alert.is_some(),
+        "synthetic": true,
     })))
 }
 
@@ -1554,5 +1661,79 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(logs.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn ack_all_clear_synthetic_and_diagnostics_bundle_work_without_leaking_token() {
+        let secret_tok = "ultra-secret-pair-token-999";
+        let shared = test_shared(secret_tok);
+        let app = build_router(shared);
+        let lo: SocketAddr = "127.0.0.1:50010".parse().unwrap();
+
+        let _ = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/injections/test-ip-reminder",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+
+        let ack_all = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/alerts/ack-all",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(ack_all.status(), StatusCode::OK);
+        let ack_val: serde_json::Value =
+            serde_json::from_slice(&to_bytes(ack_all.into_body(), 1024 * 1024).await.unwrap())
+                .unwrap();
+        assert_eq!(ack_val["count"], 1);
+
+        let bundle = app
+            .clone()
+            .oneshot(req_with_addr(
+                "GET",
+                "/api/v1/diagnostics/bundle",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(bundle.status(), StatusCode::OK);
+        let btext = String::from_utf8(
+            to_bytes(bundle.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        assert!(!btext.contains(secret_tok));
+        assert!(btext.contains("\"health\""));
+
+        let clr = app
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/alerts/clear-synthetic",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(clr.status(), StatusCode::OK);
+        let cval: serde_json::Value =
+            serde_json::from_slice(&to_bytes(clr.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+        assert_eq!(cval["removed_memory"], 1);
     }
 }

@@ -536,6 +536,8 @@ pub struct AlertEvent {
     pub acknowledged: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evidence: Option<AlertEvidence>,
+    #[serde(default)]
+    pub is_synthetic: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -637,6 +639,37 @@ pub struct ProviderStats {
     pub captured: u64,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ModelStats {
+    pub model: String,
+    pub provider: Provider,
+    pub calls: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avg_latency_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p95_latency_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_hit_pct: Option<f64>,
+    pub total_cost_usd: f64,
+    pub cache_savings_usd: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avg_tok_per_sec: Option<f64>,
+    pub anomalies: usize,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HealthSummary {
+    pub score: u8,
+    pub status: String,
+    pub headline: String,
+    pub reasons: Vec<String>,
+    pub local_issues: usize,
+    pub upstream_issues: usize,
+    pub interference_events: u64,
+    pub privacy_gaps: usize,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GlobalStats {
@@ -648,6 +681,10 @@ pub struct GlobalStats {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avg_latency_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub p50_latency_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub p95_latency_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub avg_cache_hit_pct: Option<f64>,
     pub total_cost_usd: f64,
     pub total_cache_savings_usd: f64,
@@ -655,6 +692,8 @@ pub struct GlobalStats {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<DateTime<Utc>>,
     pub per_provider: BTreeMap<String, ProviderStats>,
+    #[serde(default)]
+    pub model_breakdown: Vec<ModelStats>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -675,6 +714,8 @@ pub struct TrackerSnapshot {
     pub xray: crate::injections::XraySummary,
     #[serde(default)]
     pub alert_log: AlertLogStats,
+    #[serde(default)]
+    pub health: HealthSummary,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -724,17 +765,17 @@ fn push_unique_anomaly(list: &mut Vec<String>, msg: impl Into<String>) {
 }
 
 fn median(values: &[f64]) -> Option<f64> {
+    percentile(values, 0.50)
+}
+
+fn percentile(values: &[f64], p: f64) -> Option<f64> {
     if values.is_empty() {
         return None;
     }
     let mut sorted = values.to_vec();
     sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let mid = sorted.len() / 2;
-    if sorted.len().is_multiple_of(2) {
-        Some((sorted[mid - 1] + sorted[mid]) / 2.0)
-    } else {
-        Some(sorted[mid])
-    }
+    let idx = ((sorted.len() - 1) as f64 * p.clamp(0.0, 1.0)).round() as usize;
+    Some((sorted[idx] * 10.0).round() / 10.0)
 }
 
 fn compute_diff(prev: &ResponseRecord, curr: &ResponseRecord) -> Option<ResponseDiff> {
@@ -905,6 +946,7 @@ impl TrackerState {
                                 reference_url: None,
                                 recommended_action: item.about.clone(),
                             }),
+                            is_synthetic: item.is_synthetic || item.thread_id == "xray-self-test",
                         };
                         self.alerts.insert(0, alert.clone());
                         self.alerts.truncate(MAX_ALERTS);
@@ -982,6 +1024,7 @@ impl TrackerState {
                         "Consider switching models or waiting for upstream recovery before retrying."
                             .into(),
                 }),
+                is_synthetic: false,
             };
             self.alerts.insert(0, alert.clone());
             emitted.push(alert);
@@ -1055,6 +1098,7 @@ impl TrackerState {
                             "Add ||{beacon_host}^ to Brave Shields / uBlock custom filters."
                         ),
                     }),
+                    is_synthetic: beacon_source == "self_test",
                 };
                 self.alerts.insert(0, alert.clone());
                 self.alerts.truncate(MAX_ALERTS);
@@ -1466,6 +1510,7 @@ impl TrackerState {
                         reference_url: None,
                         recommended_action: action.into(),
                     }),
+                    is_synthetic: false,
                 };
                 self.pending_alerts.push(alert);
             }
@@ -1620,6 +1665,7 @@ impl TrackerState {
                                     reference_url: None,
                                     recommended_action: "Check whether a local tool/subagent is hung or cancel & retry the turn.".into(),
                                 }),
+                                is_synthetic: false,
                             });
                         }
                     }
@@ -1675,6 +1721,7 @@ impl TrackerState {
                                     reference_url: None,
                                     recommended_action: "Watch the silence bar; Thread Bell will escalate if no event arrives.".into(),
                                 }),
+                                is_synthetic: false,
                             });
                         }
                     }
@@ -1775,6 +1822,7 @@ impl TrackerState {
                                         recommended_action:
                                             "Review the completed reply in the thread.".into(),
                                     }),
+                                    is_synthetic: false,
                                 });
                             }
                         }
@@ -1840,6 +1888,35 @@ impl TrackerState {
         }
     }
 
+    pub fn acknowledge_all_alerts(&mut self) -> Vec<String> {
+        let mut ids = Vec::new();
+        for a in &mut self.alerts {
+            if !a.acknowledged {
+                a.acknowledged = true;
+                ids.push(a.id.clone());
+            }
+        }
+        ids
+    }
+
+    pub fn clear_synthetic_alerts(&mut self) -> usize {
+        let before = self.alerts.len();
+        self.alerts.retain(|a| {
+            !a.is_synthetic && a.thread_id != "xray-self-test" && a.thread_id != "wire-self-test"
+        });
+        self.recent_interference
+            .retain(|i| !i.is_synthetic && i.thread_id != "xray-self-test");
+        self.forensics
+            .recent_beacons
+            .retain(|b| b.source != "self_test");
+        self.threads
+            .retain(|_, t| t.thread_id != "xray-self-test" && t.thread_id != "wire-self-test");
+        self.prev_active
+            .retain(|k, _| !k.ends_with(":xray-self-test") && !k.ends_with(":wire-self-test"));
+        self.recompute_forensic_counters(Utc::now());
+        before - self.alerts.len()
+    }
+
     pub fn snapshot(&self, now: DateTime<Utc>) -> TrackerSnapshot {
         let mut threads: Vec<ThreadSummary> = self.threads.values().cloned().collect();
 
@@ -1892,6 +1969,7 @@ impl TrackerState {
         for p in Provider::ALL {
             per_provider.insert(p.slug().to_string(), ProviderStats::default());
         }
+        let mut all_latencies: Vec<f64> = Vec::new();
         let mut lat_sum = 0.0;
         let mut lat_cnt = 0usize;
         let mut cache_sum = 0.0;
@@ -1900,6 +1978,23 @@ impl TrackerState {
         let mut anomaly_count = 0usize;
         let mut total_cost = 0.0;
         let mut total_saved = 0.0;
+        let mut upstream_spike_models: HashSet<String> = HashSet::new();
+        let mut upstream_elev_models: HashSet<String> = HashSet::new();
+
+        #[derive(Default)]
+        struct ModelAcc {
+            provider: Option<Provider>,
+            calls: u64,
+            lats: Vec<f64>,
+            cache_sum: f64,
+            cache_cnt: usize,
+            cost_usd: f64,
+            saved_usd: f64,
+            tps_sum: f64,
+            tps_cnt: usize,
+            anomalies: usize,
+        }
+        let mut model_accs: BTreeMap<(String, String), ModelAcc> = BTreeMap::new();
 
         for t in &threads {
             let ps = per_provider
@@ -1920,9 +2015,20 @@ impl TrackerState {
             total_cost += t.total_cost_usd;
             total_saved += t.total_cache_savings_usd;
 
+            if let Some(gc) = &t.global_context
+                && (t.is_active || (now - t.last_event_at).num_seconds() <= 6 * 3600)
+            {
+                if crate::pulse::is_spike_status(&gc.status) {
+                    upstream_spike_models.insert(gc.name.clone());
+                } else if gc.status != "NORMAL" && gc.status != "CALM" {
+                    upstream_elev_models.insert(gc.name.clone());
+                }
+            }
+
             for &ms in &t.latency_history_ms {
                 lat_sum += ms;
                 lat_cnt += 1;
+                all_latencies.push(ms);
             }
             if let Some(ch) = t.cache_hit_pct {
                 cache_sum += ch;
@@ -1930,23 +2036,90 @@ impl TrackerState {
             }
             for r in &t.recent_responses {
                 anomaly_count += r.anomalies.len();
+                let mname = r
+                    .response_model
+                    .as_deref()
+                    .or(r.request_model.as_deref())
+                    .or(t.model.as_deref())
+                    .unwrap_or("unknown")
+                    .to_string();
+                let acc = model_accs
+                    .entry((t.provider.slug().to_string(), mname))
+                    .or_default();
+                acc.provider = Some(t.provider);
+                acc.calls = acc.calls.saturating_add(1);
+                if let Some(ms) = r.timing.primary_ms() {
+                    acc.lats.push(ms);
+                }
+                if let Some(ch) = r.usage.cache_hit_pct() {
+                    acc.cache_sum += ch;
+                    acc.cache_cnt += 1;
+                }
+                if let Some(c) = &r.cost {
+                    acc.cost_usd += c.total_usd;
+                    acc.saved_usd += c.cache_savings_usd;
+                    if let Some(tps) = c.output_tok_per_sec {
+                        acc.tps_sum += tps;
+                        acc.tps_cnt += 1;
+                    }
+                }
+                acc.anomalies += r.anomalies.len();
             }
         }
+
+        let p50_latency_ms = percentile(&all_latencies, 0.50);
+        let p95_latency_ms = percentile(&all_latencies, 0.95);
+        let mut model_breakdown: Vec<ModelStats> = model_accs
+            .into_iter()
+            .filter_map(|((_, model), acc)| {
+                let provider = acc.provider?;
+                let avg_lat = (!acc.lats.is_empty()).then(|| {
+                    ((acc.lats.iter().sum::<f64>() / acc.lats.len() as f64) * 10.0).round() / 10.0
+                });
+                Some(ModelStats {
+                    model,
+                    provider,
+                    calls: acc.calls,
+                    avg_latency_ms: avg_lat,
+                    p95_latency_ms: percentile(&acc.lats, 0.95),
+                    cache_hit_pct: (acc.cache_cnt > 0)
+                        .then(|| ((acc.cache_sum / acc.cache_cnt as f64) * 10.0).round() / 10.0),
+                    total_cost_usd: (acc.cost_usd * 10_000.0).round() / 10_000.0,
+                    cache_savings_usd: (acc.saved_usd * 10_000.0).round() / 10_000.0,
+                    avg_tok_per_sec: (acc.tps_cnt > 0)
+                        .then(|| ((acc.tps_sum / acc.tps_cnt as f64) * 10.0).round() / 10.0),
+                    anomalies: acc.anomalies,
+                })
+            })
+            .collect();
+        model_breakdown.sort_by(|a, b| {
+            b.calls.cmp(&a.calls).then_with(|| {
+                b.total_cost_usd
+                    .partial_cmp(&a.total_cost_usd)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+        });
+        model_breakdown.truncate(16);
+
+        let stuck_threads = threads
+            .iter()
+            .filter(|t| t.phase == ThreadPhase::Stuck)
+            .count();
+        let error_threads = threads
+            .iter()
+            .filter(|t| t.phase == ThreadPhase::Error)
+            .count();
 
         let global_stats = GlobalStats {
             total_threads: threads.len(),
             active_threads: threads.iter().filter(|t| t.is_active).count(),
-            stuck_threads: threads
-                .iter()
-                .filter(|t| t.phase == ThreadPhase::Stuck)
-                .count(),
-            error_threads: threads
-                .iter()
-                .filter(|t| t.phase == ThreadPhase::Error)
-                .count(),
+            stuck_threads,
+            error_threads,
             anomaly_count,
             avg_latency_ms: (lat_cnt > 0)
                 .then(|| ((lat_sum / lat_cnt as f64) * 10.0).round() / 10.0),
+            p50_latency_ms,
+            p95_latency_ms,
             avg_cache_hit_pct: (cache_cnt > 0)
                 .then(|| ((cache_sum / cache_cnt as f64) * 10.0).round() / 10.0),
             total_cost_usd: (total_cost * 10_000.0).round() / 10_000.0,
@@ -1954,6 +2127,7 @@ impl TrackerState {
             total_responses_captured: total_captured,
             snoozed_until: self.snoozed_until.filter(|u| *u > now),
             per_provider,
+            model_breakdown,
         };
 
         let mut xray_groups: BTreeMap<(String, String), crate::injections::InjectionGroup> =
@@ -2005,6 +2179,91 @@ impl TrackerState {
             recent_interference: self.recent_interference.clone(),
         };
 
+        let mut score: i32 = 100;
+        let mut reasons: Vec<String> = Vec::new();
+        if stuck_threads > 0 {
+            score -= (stuck_threads as i32 * 30).min(60);
+            reasons.push(format!("{stuck_threads} stuck thread(s)"));
+        }
+        if error_threads > 0 {
+            score -= (error_threads as i32 * 20).min(40);
+            reasons.push(format!("{error_threads} error thread(s)"));
+        }
+        let upstream_issues = upstream_spike_models.len() + upstream_elev_models.len();
+        if !upstream_spike_models.is_empty() {
+            score -= 15;
+            let mut names: Vec<_> = upstream_spike_models.into_iter().collect();
+            names.sort();
+            reasons.push(format!("Upstream spike: {}", names.join(", ")));
+        } else if !upstream_elev_models.is_empty() {
+            score -= 6;
+            let mut names: Vec<_> = upstream_elev_models.into_iter().collect();
+            names.sort();
+            reasons.push(format!("Upstream elevated: {}", names.join(", ")));
+        }
+        let real_interference: Vec<_> = self
+            .recent_interference
+            .iter()
+            .filter(|i| !i.is_synthetic && i.thread_id != "xray-self-test")
+            .collect();
+        let has_high_interf = real_interference.iter().any(|i| {
+            matches!(
+                i.kind.as_str(),
+                "ip_reminder" | "refusal" | "safety_buffering" | "content_filter"
+            )
+        });
+        if has_high_interf {
+            score -= 10;
+            reasons.push("Active server-side interference".into());
+        } else if !real_interference.is_empty() {
+            score -= 5;
+            reasons.push(format!(
+                "{} harness override reminder(s)",
+                real_interference.len()
+            ));
+        }
+        let mut privacy_gaps = 0usize;
+        if self.forensics.active_trackers_count > 0 {
+            score -= 10;
+            privacy_gaps += self.forensics.active_trackers_count;
+            reasons.push(format!(
+                "{} active cloaked tracker(s)",
+                self.forensics.active_trackers_count
+            ));
+        }
+        if self.forensics.opt_outs_total > 0
+            && self.forensics.opt_outs_set < self.forensics.opt_outs_total
+        {
+            score -= 5;
+            let missing = self.forensics.opt_outs_total - self.forensics.opt_outs_set;
+            privacy_gaps += missing;
+            reasons.push(format!("{missing} Claude opt-out(s) unset"));
+        }
+        reasons.truncate(5);
+        let final_score = score.clamp(0, 100) as u8;
+        let health_status = if final_score >= 80 {
+            "healthy"
+        } else if final_score >= 50 {
+            "degraded"
+        } else {
+            "critical"
+        };
+        let headline = if reasons.is_empty() {
+            "All monitored threads, models, and privacy checks look healthy.".into()
+        } else {
+            reasons[0].clone()
+        };
+        let health = HealthSummary {
+            score: final_score,
+            status: health_status.into(),
+            headline,
+            reasons,
+            local_issues: stuck_threads + error_threads,
+            upstream_issues,
+            interference_events: total_int,
+            privacy_gaps,
+        };
+
         TrackerSnapshot {
             host: self.host.clone(),
             updated_at: Some(now),
@@ -2017,6 +2276,7 @@ impl TrackerState {
             pulse: self.pulse.clone(),
             xray,
             alert_log: self.alert_log.clone(),
+            health,
         }
     }
 }
@@ -2350,5 +2610,59 @@ mod tests {
             .expect("signal evidence");
         assert_eq!(sig_ev.source, "~/.codex/logs_2.sqlite");
         assert!(sig_ev.snippet.contains("429"));
+    }
+
+    #[test]
+    fn health_summary_percentiles_model_breakdown_and_synthetic_cleanup() {
+        let mut state = TrackerState::new("host".into());
+        let t0 = at("2027-01-02T01:00:00Z");
+        state.evaluate(t0);
+
+        state.push_response(make_resp("m1", t0, 200.0, "gpt-6.3-astra", 1000));
+        state.push_response(make_resp(
+            "m2",
+            t0 + Duration::seconds(2),
+            1000.0,
+            "gpt-6.3-astra",
+            1200,
+        ));
+        state.push_response(make_resp(
+            "m3",
+            t0 + Duration::seconds(4),
+            500.0,
+            "gpt-6.2-sol",
+            800,
+        ));
+
+        let mut synth = crate::injections::build_injection(
+            "synth-1".into(),
+            Provider::Claude,
+            "xray-self-test".into(),
+            "ip_reminder",
+            "Anthropic",
+            "synthetic copyrighted material test",
+            t0 + Duration::seconds(5),
+        );
+        synth.is_synthetic = true;
+        let alerts = state.record_injections(vec![synth], t0 + Duration::seconds(5));
+        assert!(alerts[0].is_synthetic);
+
+        let snap = state.snapshot(t0 + Duration::seconds(6));
+        assert!(snap.health.score >= 80);
+        assert_eq!(snap.health.status, "healthy");
+        assert!(snap.global_stats.p50_latency_ms.is_some());
+        assert!(snap.global_stats.p95_latency_ms.is_some());
+        assert_eq!(snap.global_stats.model_breakdown.len(), 2);
+        assert_eq!(snap.global_stats.model_breakdown[0].model, "gpt-6.3-astra");
+        assert_eq!(snap.global_stats.model_breakdown[0].calls, 2);
+
+        let acked = state.acknowledge_all_alerts();
+        assert_eq!(acked.len(), 1);
+        assert!(state.alerts[0].acknowledged);
+
+        let removed = state.clear_synthetic_alerts();
+        assert_eq!(removed, 1);
+        assert!(state.alerts.is_empty());
+        assert!(state.recent_interference.is_empty());
     }
 }

@@ -10,7 +10,8 @@ use thread_bell_core::forensics::ForensicAudit;
 use thread_bell_core::injections::XraySummary;
 use thread_bell_core::messages;
 use thread_bell_core::model::{
-    AlertEvent, AlertSettings, ObserverState, ThreadSummary, TrackerSnapshot, TrackerState,
+    AlertEvent, AlertLogStats, AlertSettings, HealthSummary, ObserverState, ThreadSummary,
+    TrackerSnapshot, TrackerState,
 };
 use thread_bell_core::pulse::GlobalPulse;
 
@@ -44,6 +45,8 @@ struct Output {
     forensics: ForensicAudit,
     pulse: GlobalPulse,
     xray: XraySummary,
+    alert_log: AlertLogStats,
+    health: HealthSummary,
 }
 
 fn process(input_json: &str) -> Result<String, String> {
@@ -95,6 +98,8 @@ fn process(input_json: &str) -> Result<String, String> {
         forensics: snap.forensics,
         pulse: snap.pulse,
         xray: snap.xray,
+        alert_log: snap.alert_log,
+        health: snap.health,
     };
     serde_json::to_string(&output).map_err(|e| e.to_string())
 }
@@ -177,6 +182,8 @@ mod tests {
         assert_eq!(first["forensics"]["umber_finch_clean"], true);
         assert_eq!(first["pulse"]["elevated_count"], 1);
         assert!(first["xray"].is_object());
+        assert!(first["health"]["score"].as_u64().unwrap_or(101) <= 100);
+        assert!(first["alert_log"].is_object());
 
         let mut t2 = t.clone();
         t2.active_turn_id = Some("turn-2".into());

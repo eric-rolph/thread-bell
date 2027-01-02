@@ -92,6 +92,27 @@ fun ThreadBellScreen() {
                         List(arr.length()) { arr.getJSONObject(it) }
                     }.orEmpty().filter { filterProv == "all" || it.optString("provider") == filterProv }
                     Text(status, style = MaterialTheme.typography.bodySmall)
+                    output?.optJSONObject("health")?.let { h ->
+                        Spacer(Modifier.height(6.dp))
+                        val score = h.optInt("score", 100)
+                        val hStatus = h.optString("status", "healthy")
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = when (hStatus) {
+                                    "critical" -> Color(0xFFFDECEB)
+                                    "degraded" -> Color(0xFFFEF6E4)
+                                    else -> Color(0xFFE9F6F1)
+                                }
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Fleet Health $score/100 (${hStatus.uppercase()}) · ${h.optString("headline")}",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                     output?.optJSONObject("forensics")?.let { f ->
                         Spacer(Modifier.height(6.dp))
                         val optSet = f.optInt("opt_outs_set", 0)
@@ -224,8 +245,18 @@ fun ThreadBellScreen() {
                         items(alerts) { a ->
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(12.dp)) {
-                                    Text("${a.optString("provider")} · ${a.optString("kind")}", style = MaterialTheme.typography.titleSmall)
+                                    val synth = if (a.optBoolean("is_synthetic", false)) " [SYNTHETIC TEST]" else ""
+                                    Text("${a.optString("provider")} · ${a.optString("kind")}$synth", style = MaterialTheme.typography.titleSmall)
                                     Text(a.optString("detail"))
+                                    a.optJSONObject("evidence")?.let { ev ->
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "Rule: ${ev.optString("rule")}\nMeasured: ${ev.optString("measured")}\nSource: ${ev.optString("source")}",
+                                            fontFamily = FontFamily.Monospace,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        Text(ev.optString("recommended_action"), style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }
                         }

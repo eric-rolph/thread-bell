@@ -44,6 +44,16 @@ struct LiveThreadsView: View {
                         .buttonStyle(.borderedProminent)
                     }
                     Text(client.statusText).font(.footnote).foregroundStyle(.secondary)
+                    if let h = client.health {
+                        HStack {
+                            Label("Health \(h.score)/100 · \(h.status.uppercased())",
+                                  systemImage: h.status == "critical" ? "xmark.shield.fill" : h.status == "degraded" ? "exclamationmark.triangle.fill" : "checkmark.shield.fill")
+                                .font(.caption.bold())
+                                .foregroundStyle(h.status == "critical" ? .red : h.status == "degraded" ? .orange : .green)
+                            Spacer()
+                            Text(h.headline).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
                     if let f = client.forensics {
                         let optSet = f.optOutsSet ?? 0
                         let optTot = f.optOutsTotal ?? 5
@@ -198,10 +208,27 @@ struct AlertsView: View {
         NavigationStack {
             List(client.alerts) { alert in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(alert.provider.capitalized) · \(alert.kind.replacingOccurrences(of: "_", with: " "))")
-                        .font(.headline)
-                        .foregroundStyle(alert.kind == "stuck" ? .red : .primary)
+                    HStack {
+                        Text("\(alert.provider.capitalized) · \(alert.kind.replacingOccurrences(of: "_", with: " "))")
+                            .font(.headline)
+                            .foregroundStyle(alert.kind == "stuck" ? .red : .primary)
+                        if alert.isSynthetic == true {
+                            Text("TEST").font(.caption2.bold()).padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(.indigo.opacity(0.15)).clipShape(Capsule())
+                        }
+                    }
                     Text(alert.detail).font(.subheadline)
+                    if let ev = alert.evidence {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Rule: \(ev.rule)").font(.caption2.monospaced())
+                            Text("Measured: \(ev.measured)").font(.caption2.monospaced())
+                            Text("Source: \(ev.source)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                            Text(ev.recommendedAction).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .padding(6)
+                        .background(.secondary.opacity(0.08))
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
                     Text(alert.title).font(.caption).foregroundStyle(.secondary)
                 }
             }

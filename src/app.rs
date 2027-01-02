@@ -235,6 +235,93 @@ pub fn run_logs_cli(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub fn run_doctor_cli(dir: &Path, port: u16, observer_port: u16) -> Result<(), String> {
+    let cfg = store::load(dir);
+    let log = crate::log_rotate::RotatingAlertLog::new(dir);
+    let (loaded_alerts, log_stats) = log.load_recent(200);
+    let mut state = TrackerState::new(platform::hostname());
+    state.settings = cfg.settings.clone();
+    state.alerts = loaded_alerts;
+    state.alert_log = log_stats.clone();
+    let mut collectors = Collectors::new();
+    collectors.poll_all(&mut state);
+    let archives = crate::collectors::asar::scan_local_archives();
+    let now = Utc::now();
+    state.update_asar_archives(archives, now);
+    let _ = state.evaluate(now);
+    let snap = state.snapshot(now);
+
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from);
+    let src_status = |rel: &str| -> &'static str {
+        if let Some(h) = &home
+            && h.join(rel).exists()
+        {
+            "found"
+        } else {
+            "missing"
+        }
+    };
+    let settings_exists = dir.join("settings.json").exists();
+
+    println!(
+        "Thread Bell Doctor — v{} ({})",
+        env!("CARGO_PKG_VERSION"),
+        snap.host
+    );
+    println!("  Data dir:        {}", dir.display());
+    println!(
+        "  settings.json:   {}",
+        if settings_exists {
+            "present"
+        } else {
+            "defaults (not yet saved)"
+        }
+    );
+    println!(
+        "  Ports:           dashboard=http://127.0.0.1:{port}  proxy=http://127.0.0.1:{observer_port}"
+    );
+    println!(
+        "  Alert log:       {:.1} KB / {:.1} MB max ({} rotated file(s))",
+        log_stats.total_bytes as f64 / 1024.0,
+        log_stats.max_total_bytes as f64 / 1_048_576.0,
+        log_stats.rotated_files
+    );
+    println!("  Local sources:");
+    println!(
+        "    Codex (~/.codex):                    {}",
+        src_status(".codex")
+    );
+    println!(
+        "    Claude Code (~/.claude):             {}",
+        src_status(".claude")
+    );
+    println!(
+        "    Antigravity (~/.gemini/antigravity): {}",
+        src_status(".gemini/antigravity")
+    );
+    println!("  ASAR archives:   {} indexed", snap.xray.archives.len());
+    println!(
+        "  Privacy Audit:   opt-outs {}/{} · Umber Finch {}",
+        snap.forensics.opt_outs_set,
+        snap.forensics.opt_outs_total,
+        if snap.forensics.umber_finch_clean {
+            "CLEAN"
+        } else {
+            "FOUND"
+        }
+    );
+    println!(
+        "  Fleet Health:    {}/100 ({}) — {}",
+        snap.health.score, snap.health.status, snap.health.headline
+    );
+    for r in &snap.health.reasons {
+        println!("    - {r}");
+    }
+    Ok(())
+}
+
 pub fn run_pulse_cli() -> Result<(), String> {
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let client = reqwest::Client::new();
@@ -306,7 +393,12 @@ pub fn run_headless(
     state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
     let init_log = crate::log_rotate::RotatingAlertLog::new(&dir);
-    let (loaded_alerts, log_stats) = init_log.load_recent(200);
+    let (mut loaded_alerts, log_stats) = init_log.load_recent(200);
+    for a in &mut loaded_alerts {
+        if cfg.acked_alert_ids.iter().any(|id| id == &a.id) {
+            a.acknowledged = true;
+        }
+    }
     state.alerts = loaded_alerts;
     state.alert_log = log_stats;
     let mut shared = AppShared::new(state, dir, cfg, port, observer_port);
@@ -371,7 +463,12 @@ pub fn run_tray(
     initial_state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
     let init_log = crate::log_rotate::RotatingAlertLog::new(&dir);
-    let (loaded_alerts, log_stats) = init_log.load_recent(200);
+    let (mut loaded_alerts, log_stats) = init_log.load_recent(200);
+    for a in &mut loaded_alerts {
+        if cfg.acked_alert_ids.iter().any(|id| id == &a.id) {
+            a.acknowledged = true;
+        }
+    }
     initial_state.alerts = loaded_alerts;
     initial_state.alert_log = log_stats;
     let mut shared = AppShared::new(initial_state, dir.clone(), cfg.clone(), port, observer_port);

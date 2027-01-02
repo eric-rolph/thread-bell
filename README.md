@@ -4,7 +4,7 @@
 
 Catch stuck agent turns, hidden prompt injections, tracker beacons, and global API stalls across **Claude Code**, **Codex**, and **Antigravity**. Runs in the Windows 11 system tray, in the Mac menu bar, and on iOS and Android, with zero accounts and strict secret redaction.
 
-**[Download Latest Release (v2.2.1)](https://github.com/eric-rolph/thread-bell/releases/latest)** · [Install](#install) · [Privacy](PRIVACY.md)
+**[Download Latest Release (v2.4.0)](https://github.com/eric-rolph/thread-bell/releases/latest)** · [Install](#install) · [Privacy](PRIVACY.md)
 
 [![Thread Bell dashboard overview showing a synthetic test session, status bar, and Global Pulse check](assets/dashboard-overview.png)](https://github.com/eric-rolph/thread-bell/releases/latest)
 
@@ -55,13 +55,17 @@ scoop install thread-bell
 .\thread-bell.exe --pulse             # Live global model status & API edge probes (NerfCheck)
 .\thread-bell.exe --xray              # 4-layer hidden context, ASAR archive & interference X-Ray
 .\thread-bell.exe --logs              # Rotating alert log status (5 MiB max) & recent evidence
+.\thread-bell.exe --doctor            # Check local sources, ASAR archives, privacy & health score
+.\thread-bell.exe --data-dir <PATH>   # Override state/settings/logs directory
 .\thread-bell.exe --serve --bind-lan  # Headless + LAN pairing for iOS/Android
 ```
 
 ## What it does
 
-- **Verifiable Alert Evidence & Click-Through Inspector**: every alert records structured `AlertEvidence` (`rule`, `measured`, `threshold`, `source`, redacted `snippet`, optional `reference_url`, `recommended_action`). Clicking any notification or **Inspect evidence** opens that alert's Evidence Drawer + `/api/v1/alerts/{id}/evidence` JSON link.
-- **Hard-Capped 5 MiB Rotating Alert Log**: append-only SSD-safe JSONL log (`<data_dir>/logs/alerts.jsonl`, **5 files × 1 MiB = 5 MiB max**) persists alerts across restarts, visible in the Alert History bar, `GET /api/v1/logs/alerts`, and `thread-bell --logs`.
+- **Fleet Health Score (`0–100`), p50/p95 Latency & Model Leaderboard**: instant health bar summarizing stuck/error threads, upstream spikes, real interference, and privacy gaps, plus clickable per-model latency (`avg`/`p95`), cache-hit, throughput, spend/savings, and anomaly leaderboard in `Live stream`.
+- **Command Palette (`Ctrl+K` / `⌘K`), Zero-Flicker Ticker & Diagnostics Bundle**: keyboard-first jump/action palette, smooth live timer updates without DOM redraw flicker, structured `Compare vs prev` diff grid on response cards, and one-click redacted `GET /api/v1/diagnostics/bundle` export.
+- **Verifiable Alert Evidence & Click-Through Inspector**: every alert records structured `AlertEvidence` (`rule`, `measured`, `threshold`, `source`, redacted `snippet`, optional `reference_url`, `recommended_action`). Filter by `Real only` / `Unacked` / `Urgent` / `Interference` / `Global Pulse` / `Privacy`, copy Markdown evidence, `Ack all` (persisted across restarts), or `Clear tests`. Synthetic self-test buttons stay in RAM with a `SYNTHETIC TEST` badge and never pollute `alerts.jsonl`.
+- **Hard-Capped 5 MiB Rotating Alert Log**: append-only SSD-safe JSONL log (`<data_dir>/logs/alerts.jsonl`, **5 files × 1 MiB = 5 MiB max**) persists real alerts across restarts, with a disk-budget meter in the Alert History bar, `GET /api/v1/logs/alerts`, and `thread-bell --logs`.
 - **4-Layer Hidden Context, ASAR Archive & Silent Interference X-Ray**: `Hidden Context` tab (`x`) and `--xray` CLI inspect (1) baked-in desktop archives (`app.asar` & `ion-dist.asar` marker counts + policy filenames across Claude, Codex, and Antigravity), (2) runtime XML & attachment injections (`system-reminder`, `SYSTEM_MESSAGE`, `INSTRUCTIONS`, `critical_system_reminder`, `thinking_drop`, `deferred_tools_record`), (3) server-side steering (`ip_reminder`, `safety_buffering`, `refusal`), and (4) token-burn loops.
 - **Global Pulse (NerfCheck Integration)**: `Global Pulse` tab (`g`) and `--pulse` CLI pull read-only, zero-key model/harness regression telemetry and 9 API edge latency probes from [nerfcheck.com](https://www.nerfcheck.com) (`1.3×` calm band, `2.2×` spike band, pure-SVG area chart, zero user data sent).
 - **"Is It Just Me?" Stall Correlation**: every thread's verdict card checks whether its active model or provider API edge probe is seeing a global spike or latency issue, with one-click jump to Global Pulse.

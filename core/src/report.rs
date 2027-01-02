@@ -87,6 +87,37 @@ pub fn render_thread_report(thread: &ThreadSummary, now: DateTime<Utc>) -> Strin
         }
     }
 
+    // Global Pulse correlation
+    if let Some(gc) = &thread.global_context {
+        out.push_str("\n## Global Pulse (NerfCheck)\n");
+        out.push_str(&format!(
+            "- **Status**: `{}` ({:.1}× calm baseline)\n- **Upstream likely**: {}\n- **Summary**: {}\n",
+            gc.status,
+            gc.calm_multiplier,
+            if gc.likely_upstream { "yes" } else { "no" },
+            redact_secrets(&gc.summary)
+        ));
+    }
+
+    // Hidden Context & Token-Burn
+    if thread.token_burn.is_some() || !thread.hidden_injections.is_empty() {
+        out.push_str("\n## Hidden Context & Interference\n");
+        if let Some(burn) = &thread.token_burn {
+            out.push_str(&format!(
+                "- **Token-Burn Warning ({})**: {} (~{} tok)\n",
+                burn.severity,
+                redact_secrets(&burn.reason),
+                burn.est_wasted_tokens
+            ));
+        }
+        for g in thread.hidden_injections.iter().take(8) {
+            out.push_str(&format!(
+                "- `{}` ({}, {}) ×{} · ~{} est. tokens\n",
+                g.kind, g.source, g.severity, g.count, g.est_tokens
+            ));
+        }
+    }
+
     // Recent sanitized responses
     out.push_str("\n## Latest Sanitized Responses (up to 5)\n");
     for rec in thread.recent_responses.iter().take(5) {

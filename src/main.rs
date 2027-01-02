@@ -22,6 +22,7 @@ fn main() {
     let mut pulse = false;
     let mut xray = false;
     let mut logs = false;
+    let mut doctor = false;
     let mut test_notif = false;
     let mut uninstall = false;
     let mut version = false;
@@ -29,6 +30,7 @@ fn main() {
     let mut no_notifications = false;
     let mut port: u16 = 17840;
     let mut observer_port: u16 = 17842;
+    let mut data_dir_override: Option<std::path::PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -39,11 +41,18 @@ fn main() {
             "--pulse" => pulse = true,
             "--xray" => xray = true,
             "--logs" => logs = true,
+            "--doctor" => doctor = true,
             "--test-notification" => test_notif = true,
             "--uninstall" => uninstall = true,
             "--version" => version = true,
             "--bind-lan" => bind_lan = true,
             "--no-notifications" => no_notifications = true,
+            "--data-dir" => {
+                i += 1;
+                if let Some(p) = args.get(i) {
+                    data_dir_override = Some(std::path::PathBuf::from(p));
+                }
+            }
             "--port" => {
                 i += 1;
                 if let Some(p) = args.get(i).and_then(|s| s.parse().ok()) {
@@ -67,6 +76,8 @@ fn main() {
                        --pulse              Fetch live global model status & API edge probes (NerfCheck)\n\
                        --xray               4-layer hidden context, ASAR archive & interference X-Ray\n\
                        --logs               Show rotating alert log status & recent alert evidence\n\
+                       --doctor             Check local sources, archives, privacy & health score\n\
+                       --data-dir <PATH>    Override state/settings/logs directory\n\
                        --port <N>           Dashboard/API port (default 17840)\n\
                        --observer-port <N>  Wire Observer proxy port (default 17842)\n\
                        --bind-lan           Bind 0.0.0.0 for iOS/Android pairing\n\
@@ -91,12 +102,14 @@ fn main() {
         return;
     }
 
-    let Some(dir) = platform::data_dir() else {
+    let Some(dir) = data_dir_override.or_else(platform::data_dir) else {
         eprintln!("cannot determine data directory");
         std::process::exit(1);
     };
 
-    let result = if audit {
+    let result = if doctor {
+        app::run_doctor_cli(&dir, port, observer_port)
+    } else if audit {
         app::run_audit_cli()
     } else if pulse {
         app::run_pulse_cli()

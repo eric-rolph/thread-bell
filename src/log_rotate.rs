@@ -155,6 +155,56 @@ impl RotatingAlertLog {
         buf
     }
 
+    pub fn prune_synthetic(&self) -> Result<(usize, AlertLogStats), String> {
+        let _guard = self.lock.lock().map_err(|e| e.to_string())?;
+        let mut removed = 0usize;
+        let mut files = vec![self.active_path()];
+        for i in 1..self.max_files {
+            files.push(self.rotated_path(i));
+        }
+        for path in files {
+            let Ok(text) = fs::read_to_string(&path) else {
+                continue;
+            };
+            let mut kept: Vec<&str> = Vec::new();
+            let mut changed = false;
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let is_synth = serde_json::from_str::<AlertEvent>(trimmed)
+                    .map(|a| {
+                        a.is_synthetic
+                            || a.thread_id == "xray-self-test"
+                            || a.thread_id == "wire-self-test"
+                            || a.evidence
+                                .as_ref()
+                                .is_some_and(|e| e.source.contains("self_test"))
+                    })
+                    .unwrap_or(false);
+                if is_synth {
+                    removed += 1;
+                    changed = true;
+                } else {
+                    kept.push(trimmed);
+                }
+            }
+            if changed {
+                if kept.is_empty() {
+                    let _ = fs::remove_file(&path);
+                } else {
+                    let tmp = path.with_extension("jsonl.tmp");
+                    let mut out = kept.join("\n");
+                    out.push('\n');
+                    fs::write(&tmp, out).map_err(|e| e.to_string())?;
+                    fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        Ok((removed, self.stats_locked(0)))
+    }
+
     pub fn stats(&self, persisted_count: usize) -> AlertLogStats {
         let Ok(_guard) = self.lock.lock() else {
             return AlertLogStats::default();
@@ -215,7 +265,27 @@ mod tests {
                 reference_url: None,
                 recommended_action: "Cancel & retry".into(),
             }),
+            is_synthetic: false,
         }
+    }
+
+    #[test]
+    fn prunes_synthetic_alerts_preserving_real_ones() {
+        let dir = std::env::temp_dir().join(format!("tb-log-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let log = RotatingAlertLog::with_limits(dir.clone(), 4096, 5);
+        let real = sample_alert(1);
+        let mut synth = sample_alert(2);
+        synth.is_synthetic = true;
+        synth.thread_id = "xray-self-test".into();
+        log.append_alerts(&[real, synth]).unwrap();
+
+        let (removed, _stats) = log.prune_synthetic().unwrap();
+        assert_eq!(removed, 1);
+        let (remaining, _) = log.load_recent(10);
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "a-1");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

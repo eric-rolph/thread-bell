@@ -341,12 +341,54 @@
   .bar-fill.steering { background: #d946ef; }
   .bar-fill.bloat { background: #f59e0b; }
   .companion-pre { background: var(--json-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; overflow-x: auto; margin: 6px 0; }
+
+  /* v2.4.0 Fleet Health Bar, Leaderboard, Diff Grid, Alert Center & Command Palette */
+  .health-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 11px 15px; margin-bottom: 12px; }
+  .health-bar.healthy { border-color: var(--accent-border); background: var(--accent-bg); }
+  .health-bar.degraded { border-color: var(--warn-border); background: var(--warn-bg); }
+  .health-bar.critical { border-color: var(--danger-border); background: var(--danger-bg); }
+  .health-left { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+  .health-score { width: 42px; height: 42px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 900; font-variant-numeric: tabular-nums; border: 2px solid currentColor; flex-shrink: 0; background: var(--surface); }
+  .health-bar.healthy .health-score { color: var(--accent); }
+  .health-bar.degraded .health-score { color: var(--warn-fg); }
+  .health-bar.critical .health-score { color: var(--danger-fg); }
+  .health-reasons { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; }
+  .health-reason-chip { border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer; }
+  .health-reason-chip:hover { border-color: var(--accent-border); }
+  .health-right { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+
+  .leader-table-wrap { overflow-x: auto; margin-bottom: 14px; }
+  table.leader { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.leader th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--subtle); padding: 7px 8px; border-bottom: 1px solid var(--border-strong); white-space: nowrap; }
+  table.leader td { padding: 8px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
+  table.leader tbody tr { cursor: pointer; transition: background 0.1s; }
+  table.leader tbody tr:hover { background: var(--surface-hover); }
+  table.leader tbody tr:last-child td { border-bottom: none; }
+
+  .diff-grid { display: none; margin-top: 8px; border: 1px solid var(--border-strong); border-radius: 9px; padding: 9px 11px; background: var(--json-bg); font-size: 11.5px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 7px 12px; }
+  .diff-grid.open { display: grid; }
+  .diff-cell-k { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--subtle); font-weight: 700; }
+  .diff-cell-v { font-family: var(--mono); color: var(--text); word-break: break-word; }
+
+  .alert-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .alert-log-meter { width: 100%; height: 6px; border-radius: 99px; background: var(--border); overflow: hidden; margin-top: 5px; }
+  .alert-log-meter-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.25s; }
+  .alert-log-meter-fill.warn { background: #d97706; }
+  .alert-log-meter-fill.high { background: #dc2626; }
+  .pill-synth { background: var(--indigo-bg); color: var(--indigo-fg); border: 1px solid rgba(59,73,184,0.3); font-size: 10px; padding: 1px 6px; }
+
+  .palette-input { width: 100%; padding: 10px 12px; font-size: 14px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-soft); color: var(--text); margin-bottom: 10px; outline: none; }
+  .palette-input:focus { border-color: var(--accent-border); }
+  .palette-list { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow-y: auto; }
+  .palette-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; border: 1px solid transparent; background: transparent; color: var(--text); padding: 8px 10px; border-radius: 9px; text-align: left; cursor: pointer; font-size: 13px; }
+  .palette-item:hover, .palette-item.active { background: var(--accent-bg); border-color: var(--accent-border); }
+  .palette-cat { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--subtle); font-weight: 700; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="eyebrow-row">
-    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.3.0</div>
+    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.4.0</div>
     <div class="eyebrow-right">
       <span id="snoozeBadge" class="pill pill-warn" style="display:none">Snoozed</span>
       <span class="conn-dot" id="connDot" title="Live SSE connection"></span>
@@ -360,6 +402,7 @@
       <div class="subtitle" id="subtitle">Loading local telemetry…</div>
     </div>
     <div class="toolbar-btns">
+      <button class="btn" id="btnPalette" title="Quick jump & actions (Ctrl+K / ⌘K)">⌘K Palette</button>
       <button class="btn btn-icon" id="btnChime" title="Play bell chime on new alerts">🔕</button>
       <button class="btn btn-icon" id="btnTheme" title="Toggle dark mode (d)">🌙</button>
       <button class="btn btn-icon" id="btnHelp" title="Keyboard shortcuts (?)">?</button>
@@ -369,10 +412,27 @@
     </div>
   </div>
 
+  <div class="health-bar healthy" id="healthBar">
+    <div class="health-left">
+      <span class="health-score" id="healthScore">—</span>
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="pill pill-ok" id="healthStatusPill">HEALTHY</span>
+          <strong id="healthHeadline" style="font-size:13.5px">Evaluating fleet health…</strong>
+        </div>
+        <div class="health-reasons" id="healthReasons"></div>
+      </div>
+    </div>
+    <div class="health-right">
+      <button class="btn btn-sm" id="btnHealthPalette">⌘K Jump</button>
+      <a class="btn btn-sm" id="btnDiagnosticsJson" href="/api/v1/diagnostics/bundle" target="_blank" rel="noopener" style="text-decoration:none">Diagnostics JSON ↗</a>
+    </div>
+  </div>
+
   <div class="kpi-strip">
     <div class="kpi"><span class="kpi-label">Active</span><span class="kpi-val" id="k_active">0</span><span class="kpi-sub" id="k_threads">0 threads</span></div>
     <div class="kpi" id="kpiAlertTile"><span class="kpi-label">Stuck / Errors</span><span class="kpi-val" id="k_stuck">0</span><span class="kpi-sub" id="k_anom">0 anomalies</span></div>
-    <div class="kpi"><span class="kpi-label">Avg Latency</span><span class="kpi-val" id="k_lat">—</span><span class="kpi-sub">primary timing</span></div>
+    <div class="kpi"><span class="kpi-label">Avg Latency</span><span class="kpi-val" id="k_lat">—</span><span class="kpi-sub" id="k_lat_pct">p50 — · p95 —</span></div>
     <div class="kpi"><span class="kpi-label">Avg Cache Hit</span><span class="kpi-val" id="k_cache">—</span><span class="kpi-sub">prompt caching</span></div>
     <div class="kpi"><span class="kpi-label">Est. Spend</span><span class="kpi-val" id="k_cost">$0.00</span><span class="kpi-sub" id="k_saved">$0.00 saved</span></div>
     <div class="kpi"><span class="kpi-label">Captured Calls</span><span class="kpi-val" id="k_cap">0</span><span class="kpi-sub">sanitized records</span></div>
@@ -505,6 +565,10 @@
   </div>
 
   <div id="streamPane" style="display:none">
+    <div class="card leader-table-wrap" id="modelLeaderCard" style="display:none">
+      <div class="audit-panel-hdr"><span>Model &amp; Provider Leaderboard</span><span class="pill pill-prov">CLICK ROW TO FILTER</span></div>
+      <div id="modelLeaderBody"></div>
+    </div>
     <div class="section-hdr">
       <h2>Live backend stream</h2>
       <span style="font-size:12px;color:var(--muted)">Chronological feed across Codex, Claude Code, and Antigravity — click any row to inspect</span>
@@ -721,6 +785,8 @@
     <h3>
       <span>Alert history</span>
       <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button class="btn btn-sm" id="btnAckAll">Ack all</button>
+        <button class="btn btn-sm" id="btnClearSynth">Clear tests</button>
         <button class="btn btn-sm" data-snooze="15">Snooze 15m</button>
         <button class="btn btn-sm" data-snooze="60">1h</button>
         <button class="btn btn-sm" data-snooze="0">Resume</button>
@@ -729,8 +795,20 @@
       </div>
     </h3>
     <div class="alert-log-bar" id="alertLogBar">
-      <span id="alertLogSummary">Rotating log: alerts.jsonl (5 × 1 MiB = 5.0 MB max)</span>
+      <div style="flex:1;min-width:220px">
+        <span id="alertLogSummary">Rotating log: alerts.jsonl (5 × 1 MiB = 5.0 MB max)</span>
+        <div class="alert-log-meter"><div class="alert-log-meter-fill" id="alertLogFill" style="width:0%"></div></div>
+      </div>
       <a class="btn btn-sm" id="alertLogDownload" href="/api/v1/logs/alerts" target="_blank" rel="noopener" style="text-decoration:none">Download JSONL</a>
+    </div>
+    <div class="alert-filters" id="alertFilters">
+      <button class="chip active" data-af="all">All</button>
+      <button class="chip" data-af="real">Real only</button>
+      <button class="chip" data-af="unacked">Unacked</button>
+      <button class="chip" data-af="urgent">Urgent</button>
+      <button class="chip" data-af="interference">Interference</button>
+      <button class="chip" data-af="pulse">Global Pulse</button>
+      <button class="chip" data-af="privacy">Privacy</button>
     </div>
     <div id="alertsBody"></div>
   </div>
@@ -775,10 +853,20 @@
   </div>
 </div>
 
+<!-- Command Palette Modal -->
+<div class="modal-bg" id="paletteModal">
+  <div class="modal">
+    <h3><span>Command palette</span><button class="btn btn-sm" data-close="paletteModal">Esc</button></h3>
+    <input type="search" class="palette-input" id="paletteInput" placeholder="Jump to tab, thread, or run action…">
+    <div class="palette-list" id="paletteList"></div>
+  </div>
+</div>
+
 <!-- Shortcuts Modal -->
 <div class="modal-bg" id="helpModal">
   <div class="modal">
     <h3><span>Keyboard shortcuts</span><button class="btn btn-sm" data-close="helpModal">Close</button></h3>
+    <div class="field-row"><span>Open Command Palette</span><span><span class="kbd">Ctrl+K</span> / <span class="kbd">⌘K</span></span></div>
     <div class="field-row"><span>Focus search bar</span><span class="kbd">/</span></div>
     <div class="field-row"><span>Next / previous thread</span><span><span class="kbd">j</span> / <span class="kbd">k</span></span></div>
     <div class="field-row"><span>Start / stop Wire Observer</span><span class="kbd">o</span></div>
@@ -938,6 +1026,11 @@
   let deepLinkApplied = false;
   let deepAlertId = qs.get("alert") || "";
   let openRecordIds = new Set();
+  let openDiffIds = new Set();
+  let openAlertEvIds = new Set();
+  let alertFilter = "all";
+  let paletteIdx = 0;
+  let paletteActions = [];
   let allExpanded = false;
   let envLoaded = false;
   let seenAlertIds = new Set();
@@ -983,18 +1076,19 @@
   function phasePill(t) {
     const age = (Date.now() - new Date(t.last_event_at).getTime()) / 1000;
     const map = {
-      idle: ["pill-ok", "Idle"],
-      thinking: ["pill-think", `Thinking · ${fmtDur(age)}`],
-      tool_running: ["pill-tool", `${t.active_tool || "Tool"} · ${fmtDur(age)}`],
-      streaming: ["pill-think", `Streaming · ${fmtDur(age)}`],
-      retrying: ["pill-warn", "Retrying"],
-      suspect_stall: ["pill-warn", `Quiet · ${fmtDur(age)}`],
-      stuck: ["pill-stuck", `STUCK · ${fmtDur(age)}`],
-      needs_input: ["pill-warn", "Needs input"],
-      error: ["pill-stuck", "Error"],
+      idle: ["pill-ok", "Idle", null],
+      thinking: ["pill-think", `Thinking · ${fmtDur(age)}`, "Thinking"],
+      tool_running: ["pill-tool", `${t.active_tool || "Tool"} · ${fmtDur(age)}`, t.active_tool || "Tool"],
+      streaming: ["pill-think", `Streaming · ${fmtDur(age)}`, "Streaming"],
+      retrying: ["pill-warn", "Retrying", null],
+      suspect_stall: ["pill-warn", `Quiet · ${fmtDur(age)}`, "Quiet"],
+      stuck: ["pill-stuck", `STUCK · ${fmtDur(age)}`, "STUCK"],
+      needs_input: ["pill-warn", "Needs input", null],
+      error: ["pill-stuck", "Error", null],
     };
-    const [cls, txt] = map[t.phase] || ["pill-ok", t.phase];
-    return `<span class="pill ${cls}">${esc(txt)}</span>`;
+    const [cls, txt, prefix] = map[t.phase] || ["pill-ok", t.phase, null];
+    const liveAttr = prefix ? ` data-live-prefix="${esc(prefix)}" data-last-at="${esc(t.last_event_at)}"` : "";
+    return `<span class="pill ${cls}"${liveAttr}>${esc(txt)}</span>`;
   }
 
   function respBadgeClass(badge) {
@@ -1102,6 +1196,25 @@
       $("snoozeBadge").style.display = "none";
     }
 
+    // Fleet Health Score bar
+    const h = snapshot.health || { score: 100, status: "healthy", headline: "Evaluating…", reasons: [] };
+    const hStatus = h.status || "healthy";
+    $("healthBar").className = `health-bar ${hStatus}`;
+    $("healthScore").textContent = String(h.score ?? 100);
+    $("healthStatusPill").textContent = hStatus.toUpperCase();
+    $("healthStatusPill").className = "pill " + (hStatus === "critical" ? "pill-stuck" : hStatus === "degraded" ? "pill-warn" : "pill-ok");
+    $("healthHeadline").textContent = h.headline || "All clear";
+    $("btnDiagnosticsJson").href = authToken ? `/api/v1/diagnostics/bundle?token=${encodeURIComponent(authToken)}` : "/api/v1/diagnostics/bundle";
+    const rList = h.reasons || [];
+    $("healthReasons").innerHTML = rList.map(r => {
+      const rl = r.toLowerCase();
+      const targetTab = rl.includes("upstream") ? "pulse" : (rl.includes("tracker") || rl.includes("opt-out")) ? "audit" : (rl.includes("interference") || rl.includes("reminder")) ? "xray" : "inspector";
+      return `<button class="health-reason-chip" data-htab="${targetTab}">${esc(r)}</button>`;
+    }).join("");
+    document.querySelectorAll("[data-htab]").forEach(btn => {
+      btn.onclick = () => { viewMode = btn.dataset.htab; updateViewMode(); render(); };
+    });
+
     // KPIs
     $("k_active").textContent = String(gs.active_threads ?? 0);
     $("k_threads").textContent = `${gs.total_threads ?? threads.length} threads`;
@@ -1110,6 +1223,7 @@
     $("k_anom").textContent = `${gs.anomaly_count || 0} anomalies`;
     $("kpiAlertTile").className = "kpi" + (badCnt > 0 ? " alert" : "");
     $("k_lat").textContent = fmtMs(gs.avg_latency_ms);
+    $("k_lat_pct").textContent = (gs.p50_latency_ms != null || gs.p95_latency_ms != null) ? `p50 ${fmtMs(gs.p50_latency_ms)} · p95 ${fmtMs(gs.p95_latency_ms)}` : "primary timing";
     $("k_cache").textContent = gs.avg_cache_hit_pct != null ? `${gs.avg_cache_hit_pct.toFixed(1)}%` : "—";
     $("k_cost").textContent = fmtUsd(gs.total_cost_usd || 0);
     $("k_saved").textContent = `${fmtUsd(gs.total_cache_savings_usd || 0)} saved`;
@@ -1345,14 +1459,23 @@
         if (r.diff.added_headers && r.diff.added_headers.length) diffPills.push(`+${r.diff.added_headers.length} hdr`);
       }
       const anomHtml = (r.anomalies && r.anomalies.length) ? `<div class="anom-row">${r.anomalies.map(a => `<span class="pill pill-anom">⚠ ${esc(a)}</span>`).join("")}</div>` : "";
-      const diffBoxHtml = r.diff ? `<div class="diff-box"><strong>vs prev:</strong> ${[
+      const diffOpen = openDiffIds.has(r.id);
+      const diffGridHtml = r.diff ? `<div class="diff-grid ${diffOpen ? "open" : ""}" id="diff-${esc(r.id)}">
+        <div><div class="diff-cell-k">Latency Δ</div><div class="diff-cell-v">${r.diff.delta_latency_ms != null ? `${r.diff.delta_latency_ms > 0 ? "+" : ""}${r.diff.delta_latency_ms}ms` : "—"}</div></div>
+        <div><div class="diff-cell-k">Tokens Δ</div><div class="diff-cell-v">${r.diff.delta_tokens != null ? `${r.diff.delta_tokens > 0 ? "+" : ""}${r.diff.delta_tokens}` : "—"}</div></div>
+        <div><div class="diff-cell-k">Cache Hit Δ</div><div class="diff-cell-v">${r.diff.delta_cache_hit_pct != null ? `${r.diff.delta_cache_hit_pct > 0 ? "+" : ""}${r.diff.delta_cache_hit_pct}%` : "—"}</div></div>
+        <div><div class="diff-cell-k">Model Change</div><div class="diff-cell-v">${esc(r.diff.model_changed || "Unchanged")}</div></div>
+        <div><div class="diff-cell-k">Added Headers</div><div class="diff-cell-v">${esc((r.diff.added_headers || []).join(", ") || "None")}</div></div>
+        <div><div class="diff-cell-k">Changed Headers</div><div class="diff-cell-v">${esc((r.diff.changed_headers || []).join(", ") || "None")}</div></div>
+      </div>` : "";
+      const diffBoxHtml = r.diff ? `<div class="diff-box" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span><strong>vs prev:</strong> ${[
         r.diff.delta_latency_ms != null ? `latency ${r.diff.delta_latency_ms > 0 ? "+" : ""}${r.diff.delta_latency_ms}ms` : null,
         r.diff.delta_tokens != null ? `tokens ${r.diff.delta_tokens > 0 ? "+" : ""}${r.diff.delta_tokens}` : null,
         r.diff.delta_cache_hit_pct != null ? `cache ${r.diff.delta_cache_hit_pct > 0 ? "+" : ""}${r.diff.delta_cache_hit_pct}%` : null,
         r.diff.model_changed ? `model ${r.diff.model_changed}` : null,
         r.diff.added_headers?.length ? `added [${r.diff.added_headers.join(", ")}]` : null,
         r.diff.changed_headers?.length ? `changed [${r.diff.changed_headers.join(", ")}]` : null,
-      ].filter(Boolean).map(esc).join(" · ")}</div>` : "";
+      ].filter(Boolean).map(esc).join(" · ")}</span><button class="btn btn-sm" data-difftoggle="${esc(r.id)}">${diffOpen ? "Hide diff" : "Compare vs prev"}</button></div>${diffGridHtml}` : "";
       const rowsHtml = (r.rows || []).map(row => `<tr><td class="k">${esc(row.key)}<span class="cat-tag">${esc(row.category || "meta")}</span></td><td class="v">${esc(row.value)}<span class="type-tag">${esc(row.value_type)}</span>${row.count != null ? `<span class="count-tag">× ${row.count}</span>` : ""}</td></tr>`).join("");
       const jsonPretty = JSON.stringify(r.sanitized_json || {}, null, 2);
       return `<div class="resp-card ${isOpen ? "open" : ""}" data-rid="${esc(r.id)}">
@@ -1380,6 +1503,17 @@
         render();
       };
     });
+    document.querySelectorAll("[data-difftoggle]").forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const rid = btn.dataset.difftoggle;
+        const grid = document.getElementById(`diff-${rid}`);
+        if (!grid) return;
+        const nowOpen = grid.classList.toggle("open");
+        if (nowOpen) openDiffIds.add(rid); else openDiffIds.delete(rid);
+        btn.textContent = nowOpen ? "Hide diff" : "Compare vs prev";
+      };
+    });
     document.querySelectorAll("details.raw-json summary span:last-child").forEach((btn, idx) => {
       btn.onclick = (e) => {
         e.preventDefault(); e.stopPropagation();
@@ -1391,6 +1525,23 @@
   }
 
   function renderStream(threads) {
+    const models = snapshot?.global_stats?.model_breakdown || [];
+    if (models.length) {
+      $("modelLeaderCard").style.display = "block";
+      $("modelLeaderBody").innerHTML = `<table class="leader"><thead><tr><th>Model</th><th>Provider</th><th>Calls</th><th>Avg / p95</th><th>Cache</th><th>Tok/s</th><th>Spend / Saved</th><th>Anom</th></tr></thead><tbody>${models.map(m => `<tr data-mfilter="${esc(m.model)}"><td><strong>${esc(m.model)}</strong></td><td>${esc(provName(m.provider))}</td><td>${m.calls}</td><td>${fmtMs(m.avg_latency_ms)} / ${fmtMs(m.p95_latency_ms)}</td><td>${m.cache_hit_pct != null ? `${m.cache_hit_pct.toFixed(1)}%` : "—"}</td><td>${m.avg_tok_per_sec != null ? m.avg_tok_per_sec.toFixed(0) : "—"}</td><td>${fmtUsd(m.total_cost_usd)} / ${fmtUsd(m.cache_savings_usd)}</td><td>${m.anomalies ? `<span class="pill pill-anom">${m.anomalies}</span>` : "0"}</td></tr>`).join("")}</tbody></table>`;
+      document.querySelectorAll("[data-mfilter]").forEach(row => {
+        row.onclick = () => {
+          searchQuery = row.dataset.mfilter;
+          $("searchBox").value = searchQuery;
+          filterProv = "all";
+          viewMode = "inspector";
+          updateViewMode();
+          render();
+        };
+      });
+    } else {
+      $("modelLeaderCard").style.display = "none";
+    }
     const items = [];
     for (const t of threads) for (const r of (t.recent_responses || []).slice(0, 8)) items.push({ ts: new Date(r.timestamp).getTime(), t, r });
     items.sort((a, b) => b.ts - a.ts);
@@ -1878,24 +2029,62 @@
     const blob = new Blob((t.recent_responses || []).map(r => JSON.stringify(r.sanitized_json) + "\n"), { type: "application/x-ndjson" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `thread-bell-${t.provider}-${t.short_id.replace(/[^a-z0-9]/gi,"")}.jsonl`; a.click();
   };
-  $("btnAlerts").onclick = () => {
-    const alerts = snapshot?.alerts || [];
+  function formatAlertEvidenceMd(a) {
+    const ev = a.evidence || {};
+    return [
+      `### ${provName(a.provider)} · ${a.kind.replace(/_/g, " ")} — ${a.title}`,
+      `- **Alert ID**: \`${a.id}\``,
+      `- **Timestamp**: ${a.timestamp}`,
+      `- **Synthetic test**: ${a.is_synthetic ? "yes" : "no"}`,
+      `- **Detail**: ${a.detail}`,
+      ev.rule ? `- **Rule**: \`${ev.rule}\`` : null,
+      ev.measured ? `- **Measured**: ${ev.measured}${ev.threshold ? ` (threshold: ${ev.threshold})` : ""}` : null,
+      ev.source ? `- **Source**: ${ev.source}` : null,
+      ev.snippet ? `- **Snippet**: \`${ev.snippet}\`` : null,
+      ev.recommended_action ? `- **Action**: ${ev.recommended_action}` : null,
+      ev.reference_url ? `- **Reference**: ${ev.reference_url}` : null,
+    ].filter(Boolean).join("\n");
+  }
+
+  function renderAlertsModal() {
+    const allAlerts = snapshot?.alerts || [];
     const lg = snapshot?.alert_log || {};
-    const totalKb = ((lg.total_bytes || 0) / 1024).toFixed(1);
-    const maxMb = ((lg.max_total_bytes || (5 * 1024 * 1024)) / 1048576).toFixed(1);
+    const totalBytes = lg.total_bytes || 0;
+    const maxTotalBytes = lg.max_total_bytes || (5 * 1024 * 1024);
+    const totalKb = (totalBytes / 1024).toFixed(1);
+    const maxMb = (maxTotalBytes / 1048576).toFixed(1);
     const maxFiles = lg.max_files || 5;
     const perMb = ((lg.max_file_bytes || (1024 * 1024)) / 1048576).toFixed(0);
+    const pct = Math.min(100, (totalBytes / Math.max(maxTotalBytes, 1)) * 100);
     $("alertLogSummary").textContent = `Rotating log: alerts.jsonl · ${totalKb} KB / ${maxMb} MB max · ${maxFiles}×${perMb} MB rotation (${lg.rotated_files || 0} rotated)`;
+    $("alertLogFill").style.width = `${pct.toFixed(1)}%`;
+    $("alertLogFill").className = "alert-log-meter-fill" + (pct >= 85 ? " high" : pct >= 60 ? " warn" : "");
     $("alertLogDownload").href = authToken ? `/api/v1/logs/alerts?token=${encodeURIComponent(authToken)}` : "/api/v1/logs/alerts";
+
+    document.querySelectorAll("#alertFilters [data-af]").forEach(btn => {
+      btn.className = "chip" + (alertFilter === btn.dataset.af ? " active" : "");
+    });
+
+    const alerts = allAlerts.filter(a => {
+      if (alertFilter === "real") return !a.is_synthetic && a.thread_id !== "xray-self-test" && a.thread_id !== "wire-self-test";
+      if (alertFilter === "unacked") return !a.acknowledged;
+      if (alertFilter === "urgent") return a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon" || a.kind === "silent_interference";
+      if (alertFilter === "interference") return a.kind === "silent_interference";
+      if (alertFilter === "pulse") return a.kind === "global_degradation";
+      if (alertFilter === "privacy") return a.kind === "tracking_beacon";
+      return true;
+    });
 
     $("alertsBody").innerHTML = alerts.length ? alerts.map(a => {
       const ev = a.evidence || null;
+      const isSynth = !!a.is_synthetic || a.thread_id === "xray-self-test" || a.thread_id === "wire-self-test";
+      const isOpen = openAlertEvIds.has(a.id) || (deepAlertId && a.id === deepAlertId);
       const isDeep = deepAlertId && a.id === deepAlertId;
       const evUrl = authToken ? `/api/v1/alerts/${encodeURIComponent(a.id)}/evidence?token=${encodeURIComponent(authToken)}` : `/api/v1/alerts/${encodeURIComponent(a.id)}/evidence`;
       const extLink = (ev && ev.reference_url && ev.reference_url.startsWith("https://"))
         ? ` · <a href="${esc(ev.reference_url)}" target="_blank" rel="noopener" style="color:var(--accent)">External source ↗</a>` : "";
       const evHtml = ev ? `
-        <div class="alert-ev-box ${isDeep ? "open" : ""}" id="ev-${esc(a.id)}">
+        <div class="alert-ev-box ${isOpen ? "open" : ""}" id="ev-${esc(a.id)}">
           <div class="alert-ev-grid">
             <span class="alert-ev-k">Rule</span><span class="alert-ev-v">${esc(ev.rule)}</span>
             <span class="alert-ev-k">Measured</span><span class="alert-ev-v">${esc(ev.measured)}${ev.threshold ? ` (threshold: ${esc(ev.threshold)})` : ""}</span>
@@ -1908,33 +2097,45 @@
       <div class="alert-item ${a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "silent_interference" || a.kind === "tracking_beacon" ? "urgent" : ""} ${isDeep ? "highlighted" : ""}">
         <div class="alert-row-top">
           <div>
-            <strong>${esc(provName(a.provider))} · ${esc(a.kind.replace(/_/g," "))}</strong>
+            <strong>${esc(provName(a.provider))} · ${esc(a.kind.replace(/_/g," "))}</strong>${isSynth ? ` <span class="pill pill-synth">SYNTHETIC TEST</span>` : ""}
             <div style="font-size:12.5px">${esc(a.detail)}</div>
             <div style="font-size:11.5px;color:var(--subtle)">${esc(fmtTime(a.timestamp))} · ${esc(a.title)}</div>
           </div>
           ${a.acknowledged ? `<span class="pill pill-ok">Ack</span>` : `<button class="btn btn-sm" data-ack="${esc(a.id)}">Ack</button>`}
         </div>
         <div class="alert-actions">
-          ${ev ? `<button class="btn btn-sm" data-evtoggle="${esc(a.id)}">${isDeep ? "Hide evidence" : "Inspect evidence"}</button>` : ""}
+          ${ev ? `<button class="btn btn-sm" data-evtoggle="${esc(a.id)}">${isOpen ? "Hide evidence" : "Inspect evidence"}</button>` : ""}
+          <button class="btn btn-sm" data-evcopy="${esc(a.id)}">Copy evidence</button>
           <button class="btn btn-sm" data-ajump="${esc(a.id)}">Jump to item</button>
           <a class="btn btn-sm" href="${esc(evUrl)}" target="_blank" rel="noopener" style="text-decoration:none">Evidence JSON ↗</a>
         </div>
         ${evHtml}
       </div>`;
-    }).join("") : `<div class="empty">No alerts fired yet. Persisted alerts are logged in alerts.jsonl (5 MB max).</div>`;
+    }).join("") : `<div class="empty">No alerts match this filter. Persisted alerts are logged in alerts.jsonl (5 MB max).</div>`;
 
     document.querySelectorAll("[data-ack]").forEach(b => { b.onclick = async () => { await fetch(`/api/v1/alerts/${encodeURIComponent(b.dataset.ack)}/ack`, { method: "POST", headers: apiHeaders }); b.replaceWith(Object.assign(document.createElement("span"), { className: "pill pill-ok", textContent: "Ack" })); }; });
     document.querySelectorAll("[data-evtoggle]").forEach(b => {
       b.onclick = () => {
-        const box = document.getElementById(`ev-${b.dataset.evtoggle}`);
+        const id = b.dataset.evtoggle;
+        const box = document.getElementById(`ev-${id}`);
         if (!box) return;
         const open = box.classList.toggle("open");
+        if (open) openAlertEvIds.add(id); else { openAlertEvIds.delete(id); if (deepAlertId === id) deepAlertId = ""; }
         b.textContent = open ? "Hide evidence" : "Inspect evidence";
+      };
+    });
+    document.querySelectorAll("[data-evcopy]").forEach(b => {
+      b.onclick = async () => {
+        const a = allAlerts.find(x => x.id === b.dataset.evcopy);
+        if (!a) return;
+        await navigator.clipboard.writeText(formatAlertEvidenceMd(a));
+        b.textContent = "Copied!";
+        setTimeout(() => { b.textContent = "Copy evidence"; }, 1200);
       };
     });
     document.querySelectorAll("[data-ajump]").forEach(b => {
       b.onclick = () => {
-        const a = alerts.find(x => x.id === b.dataset.ajump);
+        const a = allAlerts.find(x => x.id === b.dataset.ajump);
         if (!a) return;
         $("alertsModal").classList.remove("open");
         if (a.kind === "tracking_beacon") { viewMode = "audit"; updateViewMode(); render(); return; }
@@ -1943,7 +2144,81 @@
         filterProv = "all"; selectedKey = `${a.provider}:${a.thread_id}`; viewMode = "inspector"; updateViewMode(); render();
       };
     });
+  }
+
+  $("btnAlerts").onclick = () => {
+    renderAlertsModal();
     $("alertsModal").classList.add("open");
+  };
+  document.querySelectorAll("#alertFilters [data-af]").forEach(btn => {
+    btn.onclick = () => { alertFilter = btn.dataset.af; renderAlertsModal(); };
+  });
+  $("btnAckAll").onclick = async () => {
+    await fetch("/api/v1/alerts/ack-all", { method: "POST", headers: apiHeaders });
+  };
+  $("btnClearSynth").onclick = async () => {
+    await fetch("/api/v1/alerts/clear-synthetic", { method: "POST", headers: apiHeaders });
+  };
+
+  function buildPaletteItems(q) {
+    const query = (q || "").trim().toLowerCase();
+    const items = [
+      { cat: "Tab", label: "Inspector", run: () => { viewMode = "inspector"; updateViewMode(); render(); } },
+      { cat: "Tab", label: "Live stream & Model Leaderboard", run: () => { viewMode = "stream"; updateViewMode(); render(); } },
+      { cat: "Tab", label: "Privacy Audit", run: () => { viewMode = "audit"; updateViewMode(); render(); } },
+      { cat: "Tab", label: "Global Pulse (NerfCheck)", run: () => { viewMode = "pulse"; updateViewMode(); render(); } },
+      { cat: "Tab", label: "Hidden Context X-Ray", run: () => { viewMode = "xray"; updateViewMode(); render(); } },
+      { cat: "Open", label: "Alert history & evidence center", run: () => $("btnAlerts").click() },
+      { cat: "Open", label: "Settings", run: () => $("btnSettings").click() },
+      { cat: "Open", label: "Mobile pairing QR", run: () => $("btnPairing").click() },
+      { cat: "Action", label: snapshot?.observer?.active ? "Stop Wire Observer" : "Start Wire Observer", run: () => $("btnObsToggle").click() },
+      { cat: "Action", label: "Acknowledge all alerts", run: () => fetch("/api/v1/alerts/ack-all", { method: "POST", headers: apiHeaders }) },
+      { cat: "Action", label: "Clear synthetic test alerts", run: () => fetch("/api/v1/alerts/clear-synthetic", { method: "POST", headers: apiHeaders }) },
+      { cat: "Action", label: "Rescan local app.asar archives", run: () => fetch("/api/v1/xray/rescan-archives", { method: "POST", headers: apiHeaders }) },
+      { cat: "Action", label: "Refresh Global Pulse (NerfCheck)", run: () => fetch("/api/v1/pulse/refresh", { method: "POST", headers: apiHeaders }) },
+      { cat: "Action", label: "Rescan Privacy Audit", run: () => fetch("/api/v1/forensics/rescan", { method: "POST", headers: apiHeaders }) },
+      { cat: "Action", label: "Export Diagnostics JSON bundle", run: () => window.open(authToken ? `/api/v1/diagnostics/bundle?token=${encodeURIComponent(authToken)}` : "/api/v1/diagnostics/bundle", "_blank") },
+      { cat: "Action", label: "Toggle Dark / Light Theme", run: () => $("btnTheme").click() },
+    ];
+    for (const t of (snapshot?.threads || []).slice(0, 15)) {
+      items.push({
+        cat: provName(t.provider),
+        label: `${t.title} (${t.model || t.short_id})`,
+        run: () => { filterProv = "all"; selectedKey = threadKey(t); viewMode = "inspector"; updateViewMode(); render(); },
+      });
+    }
+    return query ? items.filter(i => `${i.cat} ${i.label}`.toLowerCase().includes(query)) : items;
+  }
+
+  function renderPalette() {
+    paletteActions = buildPaletteItems($("paletteInput").value);
+    if (paletteIdx >= paletteActions.length) paletteIdx = 0;
+    $("paletteList").innerHTML = paletteActions.length ? paletteActions.map((it, idx) =>
+      `<button class="palette-item ${idx === paletteIdx ? "active" : ""}" data-pidx="${idx}"><span>${esc(it.label)}</span><span class="palette-cat">${esc(it.cat)}</span></button>`
+    ).join("") : `<div class="empty" style="padding:14px">No matching commands or threads.</div>`;
+    document.querySelectorAll("[data-pidx]").forEach(btn => {
+      btn.onclick = () => {
+        const it = paletteActions[parseInt(btn.dataset.pidx, 10)];
+        $("paletteModal").classList.remove("open");
+        if (it) it.run();
+      };
+    });
+  }
+
+  function openPalette() {
+    $("paletteInput").value = "";
+    paletteIdx = 0;
+    renderPalette();
+    $("paletteModal").classList.add("open");
+    setTimeout(() => $("paletteInput").focus(), 20);
+  }
+  $("btnPalette").onclick = openPalette;
+  $("btnHealthPalette").onclick = openPalette;
+  $("paletteInput").oninput = () => { paletteIdx = 0; renderPalette(); };
+  $("paletteInput").onkeydown = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); paletteIdx = Math.min(Math.max(0, paletteActions.length - 1), paletteIdx + 1); renderPalette(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); paletteIdx = Math.max(0, paletteIdx - 1); renderPalette(); }
+    else if (e.key === "Enter" && paletteActions[paletteIdx]) { e.preventDefault(); $("paletteModal").classList.remove("open"); paletteActions[paletteIdx].run(); }
   };
   document.querySelectorAll("[data-snooze]").forEach(b => {
     b.onclick = async () => { await fetch("/api/v1/alerts/snooze", { method: "POST", headers: apiHeaders, body: JSON.stringify({ minutes: parseInt(b.dataset.snooze, 10) }) }); };
@@ -2000,6 +2275,11 @@
   document.querySelectorAll("[data-close]").forEach(b => { b.onclick = () => $(b.dataset.close).classList.remove("open"); });
 
   document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openPalette();
+      return;
+    }
     const tag = (e.target.tagName || "").toLowerCase();
     if (e.key === "Escape") { document.querySelectorAll(".modal-bg.open").forEach(m => m.classList.remove("open")); if (searchQuery) { searchQuery = ""; $("searchBox").value = ""; render(); } return; }
     if (tag === "input" || tag === "select" || tag === "textarea") return;
@@ -2063,12 +2343,40 @@
           }
         }
         render();
+        if ($("alertsModal").classList.contains("open")) renderAlertsModal();
       } catch (_) {}
     });
     es.onerror = () => { $("connDot").className = "conn-dot off"; es.close(); setTimeout(connectSse, 2500); };
   }
+  function tickTimers() {
+    if (!snapshot) return;
+    const gs = snapshot.global_stats || {};
+    if (gs.snoozed_until && new Date(gs.snoozed_until).getTime() > Date.now()) {
+      const m = Math.ceil((new Date(gs.snoozed_until).getTime() - Date.now()) / 60000);
+      $("snoozeBadge").style.display = "inline-flex";
+      $("snoozeBadge").textContent = `Snoozed ${m}m`;
+    } else {
+      $("snoozeBadge").style.display = "none";
+    }
+    const obs = snapshot.observer || {};
+    if (obs.active && obs.expires_at) {
+      const left = Math.max(0, Math.floor((new Date(obs.expires_at).getTime() - Date.now()) / 1000));
+      $("obsLabel").textContent = `Observer on · ${Math.floor(left/60)}:${String(left%60).padStart(2,"0")} left`;
+    }
+    document.querySelectorAll("[data-live-prefix][data-last-at]").forEach(el => {
+      const age = (Date.now() - new Date(el.dataset.lastAt).getTime()) / 1000;
+      el.textContent = `${el.dataset.livePrefix} · ${fmtDur(age)}`;
+    });
+    const selThread = (snapshot.threads || []).find(t => threadKey(t) === selectedKey);
+    if (selThread && $("verdictCard").style.display !== "none") {
+      const liveSilence = Math.max(0, Math.floor((Date.now() - new Date(selThread.last_event_at).getTime()) / 1000));
+      const warnS = selThread.warn_threshold_secs || 90, stuckS = selThread.stuck_threshold_secs || 180;
+      $("verdictThresholds").textContent = selThread.is_active ? `silent ${fmtDur(liveSilence)} · warn ${warnS}s · stuck ${stuckS}s` : `last ${fmtDur(liveSilence)} ago`;
+      $("verdictFill").style.width = `${(selThread.is_active ? Math.min(100, (liveSilence / Math.max(stuckS, 1)) * 100) : 0).toFixed(1)}%`;
+    }
+  }
   connectSse();
-  setInterval(() => { if (snapshot) render(); }, 1000);
+  setInterval(tickTimers, 1000);
 })();
 </script>
 </body>

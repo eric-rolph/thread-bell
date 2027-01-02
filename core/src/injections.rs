@@ -26,6 +26,8 @@ pub struct HiddenInjection {
     pub est_tokens: u64,
     pub preview: String,
     pub timestamp: DateTime<Utc>,
+    #[serde(default)]
+    pub is_synthetic: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -237,6 +239,7 @@ pub fn build_injection(
         est_tokens: (chars as u64).div_ceil(4),
         preview: sanitize_preview(raw_text, 160),
         timestamp,
+        is_synthetic: false,
     }
 }
 
@@ -371,13 +374,34 @@ pub fn detect_token_burn(thread: &ThreadSummary) -> Option<TokenBurnWarning> {
             .take(3)
             .filter_map(|r| r.cost.as_ref().map(|c| c.total_usd))
             .sum();
+        let mut breakdown: Vec<(&str, u64)> = thread
+            .hidden_injections
+            .iter()
+            .filter(|g| g.severity == "interference" && g.count > 0)
+            .map(|g| (g.kind.as_str(), g.count))
+            .collect();
+        breakdown.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        let reason = if breakdown.is_empty() {
+            format!(
+                "{} silent interference events detected",
+                thread.interference_count
+            )
+        } else {
+            let parts: Vec<String> = breakdown
+                .iter()
+                .take(3)
+                .map(|(k, c)| format!("{k} ×{c}"))
+                .collect();
+            format!(
+                "{} silent interference events: {}",
+                thread.interference_count,
+                parts.join(", ")
+            )
+        };
         return Some(TokenBurnWarning {
             active: true,
             severity: "medium".into(),
-            reason: format!(
-                "{} silent interference events detected (e.g. ip_reminder, thinking_drop, or safety_buffering)",
-                thread.interference_count
-            ),
+            reason,
             consecutive_turns: thread.interference_count as usize,
             est_wasted_usd: (sum_usd * 1000.0).round() / 1000.0,
             est_wasted_tokens: sum_tok,
@@ -484,5 +508,24 @@ mod tests {
         t2.is_active = true;
         let warn2 = detect_token_burn(&t2).expect("expected interference warning");
         assert!(warn2.reason.contains("interference"));
+        assert!(!warn2.reason.contains("ip_reminder"));
+
+        let mut t3 = ThreadSummary::new(Provider::Claude, "int-2".into(), now);
+        t3.interference_count = 7;
+        t3.is_active = true;
+        t3.hidden_injections.push(InjectionGroup {
+            kind: "critical_system_reminder".into(),
+            source: "Claude Code".into(),
+            severity: "interference".into(),
+            about: "Harness override".into(),
+            count: 7,
+            total_chars: 1200,
+            est_tokens: 300,
+            last_seen_at: now,
+            sample_preview: "slow command".into(),
+        });
+        let warn3 = detect_token_burn(&t3).expect("expected exact interference warning");
+        assert!(warn3.reason.contains("critical_system_reminder ×7"));
+        assert!(!warn3.reason.contains("ip_reminder"));
     }
 }

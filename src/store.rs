@@ -16,6 +16,7 @@ pub struct PersistedConfig {
     pub pairing_token: String,
     pub watched_threads: Vec<String>,
     pub muted_threads: Vec<String>,
+    pub acked_alert_ids: Vec<String>,
 }
 
 impl Default for PersistedConfig {
@@ -25,6 +26,7 @@ impl Default for PersistedConfig {
             pairing_token: generate_token(),
             watched_threads: Vec::new(),
             muted_threads: Vec::new(),
+            acked_alert_ids: Vec::new(),
         }
     }
 }
