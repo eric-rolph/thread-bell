@@ -89,6 +89,7 @@ fn headline_suffix(a: &AlertEvent) -> String {
         AlertKind::Completed => format!("done ({})", format_duration(a.elapsed_secs)),
         AlertKind::TrackingBeacon => "tracking beacon".into(),
         AlertKind::GlobalDegradation => "global nerf/degradation".into(),
+        AlertKind::SilentInterference => "silent interference".into(),
     }
 }
 
@@ -103,6 +104,7 @@ pub fn one(alert: &AlertEvent, dashboard_url: &str) -> Toast {
         AlertKind::Completed => format!("{provider} finished"),
         AlertKind::TrackingBeacon => format!("{provider} tracking beacon"),
         AlertKind::GlobalDegradation => format!("{provider} global degradation"),
+        AlertKind::SilentInterference => format!("{provider} hidden interference"),
     };
     let model_part = alert
         .model
@@ -114,6 +116,7 @@ pub fn one(alert: &AlertEvent, dashboard_url: &str) -> Toast {
     let tag = match alert.kind {
         AlertKind::TrackingBeacon => "tracking-beacon",
         AlertKind::GlobalDegradation => "global-pulse",
+        AlertKind::SilentInterference => "silent-interference",
         _ => match (alert.provider, alert.kind) {
             (crate::model::Provider::Codex, AlertKind::Stuck) => "codex-stuck",
             (crate::model::Provider::Codex, _) => "codex-update",

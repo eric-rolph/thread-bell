@@ -76,6 +76,19 @@ struct LiveThreadsView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    if let x = client.xray, (x.totalHiddenTokens ?? 0) > 0 || (x.interferenceCount ?? 0) > 0 {
+                        let hidK = (x.totalHiddenTokens ?? 0) / 1000
+                        let intCnt = x.interferenceCount ?? 0
+                        HStack {
+                            Label("Hidden Context: ~\(hidK)k tok", systemImage: intCnt > 0 ? "diamond.fill" : "eye")
+                                .font(.caption.bold())
+                                .foregroundStyle(intCnt > 0 ? .yellow : .purple)
+                            Spacer()
+                            Text("\(intCnt) interference")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(intCnt > 0 ? .orange : .secondary)
+                        }
+                    }
                 }
                 Section {
                     Picker("Provider", selection: $filter) {

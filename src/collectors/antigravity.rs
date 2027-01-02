@@ -172,6 +172,9 @@ fn apply_agy_event(state: &mut TrackerState, ev: AntigravityEvent, _now: DateTim
                 t.phase_detail = format!("step-{step_index} exit {code}");
             }
         }
+        AntigravityEvent::Injections { items, .. } => {
+            let _ = state.record_injections(items, _now);
+        }
         AntigravityEvent::Signal {
             conversation_id,
             kind,

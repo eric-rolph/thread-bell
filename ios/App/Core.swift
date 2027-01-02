@@ -15,6 +15,7 @@ enum Core {
         var alertOnTracker = true
         var enableGlobalPulse = true
         var alertOnGlobalDegradation = true
+        var alertOnInterference = true
         var thinkingWarnSecs = 90
         var thinkingStuckSecs = 180
         var toolWarnSecs = 180
@@ -118,6 +119,12 @@ enum Core {
         var spikeCount: Int?
     }
 
+    struct XraySummary: Decodable {
+        var totalHiddenTokens: Int?
+        var interferenceCount: Int?
+        var tokenBurnThreads: Int?
+    }
+
     struct Output: Decodable {
         var state: String
         var notification: NotificationPayload?
@@ -126,6 +133,7 @@ enum Core {
         var alerts: [AlertItem]
         var forensics: ForensicAuditSummary?
         var pulse: GlobalPulseSummary?
+        var xray: XraySummary?
     }
 
     static func process(state: String?, settings: Settings, snapshotJSON: Data, now: Int) -> Output? {

@@ -143,6 +143,26 @@ fun ThreadBellScreen() {
                             )
                         }
                     }
+                    output?.optJSONObject("xray")?.takeIf {
+                        it.optInt("total_hidden_tokens", 0) > 0 || it.optInt("interference_count", 0) > 0
+                    }?.let { x ->
+                        Spacer(Modifier.height(6.dp))
+                        val hidK = x.optInt("total_hidden_tokens", 0) / 1000
+                        val intCnt = x.optInt("interference_count", 0)
+                        val burn = x.optInt("token_burn_threads", 0)
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (intCnt > 0 || burn > 0) Color(0xFFFEF6E4) else Color(0xFFFAE8FF)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Hidden Context X-Ray · ~${hidK}k tok · $intCnt interference · $burn burn",
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("all" to "All", "codex" to "Codex", "claude" to "Claude", "antigravity" to "AGY").forEach { (k, lbl) ->

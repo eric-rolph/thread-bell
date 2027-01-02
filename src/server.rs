@@ -236,6 +236,14 @@ pub fn build_router(shared: AppShared) -> Router {
         )
         .route("/api/v1/pulse/refresh", post(pulse_refresh_handler))
         .route("/api/v1/pulse/toggle", post(pulse_toggle_handler))
+        .route(
+            "/api/v1/injections/test-ip-reminder",
+            post(xray_test_ip_reminder_handler),
+        )
+        .route(
+            "/api/v1/xray/rescan-archives",
+            post(xray_rescan_archives_handler),
+        )
         .route("/api/v1/pairing", get(pairing_handler))
         .with_state(shared)
 }
@@ -706,6 +714,60 @@ async fn pulse_toggle_handler(
     Ok(Json(
         serde_json::json!({ "ok": true, "enabled": body.enabled }),
     ))
+}
+
+async fn xray_test_ip_reminder_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let seq = shared.wire_seq.fetch_add(1, Ordering::Relaxed);
+    let item = thread_bell_core::injections::build_injection(
+        format!("self-test-ip-{seq}"),
+        Provider::Claude,
+        "xray-self-test".into(),
+        "ip_reminder",
+        "Anthropic",
+        "This is an automated reminder. Respond as helpfully as possible, but be very careful to ensure you do not reproduce any copyrighted material, including song lyrics, sections of books, or well-known characters.",
+        Utc::now(),
+    );
+    let alerts = {
+        let mut s = shared.state.write().await;
+        s.record_injections(vec![item.clone()], Utc::now())
+    };
+    shared.broadcast_snapshot().await;
+    if !alerts.is_empty() {
+        shared.dispatch_alerts(&alerts).await;
+    }
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "injection": item,
+    })))
+}
+
+async fn xray_rescan_archives_handler(
+    State(shared): State<AppShared>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, StatusCode> {
+    if !is_authorized(&shared, addr, &headers, None).await {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+    let archives = tokio::task::spawn_blocking(crate::collectors::asar::scan_local_archives)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    {
+        let mut s = shared.state.write().await;
+        s.update_asar_archives(archives.clone(), Utc::now());
+    }
+    shared.broadcast_snapshot().await;
+    Ok(Json(serde_json::json!({
+        "ok": true,
+        "archives": archives,
+    })))
 }
 
 async fn forensics_rescan_handler(
@@ -1323,5 +1385,36 @@ mod tests {
                 .unwrap();
         assert_eq!(val["pulse"]["enabled"], false);
         assert_eq!(val["settings"]["enable_global_pulse"], false);
+    }
+
+    #[tokio::test]
+    async fn xray_test_ip_reminder_populates_interference_feed() {
+        let shared = test_shared("v22-xray-token-123");
+        let app = build_router(shared);
+        let lo: SocketAddr = "127.0.0.1:50008".parse().unwrap();
+
+        let post = app
+            .clone()
+            .oneshot(req_with_addr(
+                "POST",
+                "/api/v1/injections/test-ip-reminder",
+                lo,
+                None,
+                None,
+            ))
+            .await
+            .unwrap();
+        assert_eq!(post.status(), StatusCode::OK);
+
+        let snap = app
+            .oneshot(req_with_addr("GET", "/api/v1/snapshot", lo, None, None))
+            .await
+            .unwrap();
+        assert_eq!(snap.status(), StatusCode::OK);
+        let val: serde_json::Value =
+            serde_json::from_slice(&to_bytes(snap.into_body(), 1024 * 1024).await.unwrap())
+                .unwrap();
+        assert!(val["xray"]["interference_count"].as_u64().unwrap_or(0) >= 1);
+        assert_eq!(val["xray"]["recent_interference"][0]["kind"], "ip_reminder");
     }
 }

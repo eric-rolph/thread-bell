@@ -1,6 +1,7 @@
 //! Parsers for Codex local SQLite logs (`logs_2.sqlite`), rollout JSONL, and state rows.
 
 use crate::forensics::{BeaconEvent, classify_telemetry_url};
+use crate::injections::{HiddenInjection, build_injection, extract_xml_injections};
 use crate::model::{
     AlertKind, MetadataRow, Provider, ResponseRecord, ThreadPhase, TimingBreakdown, UsageStats,
 };
@@ -42,6 +43,10 @@ pub enum CodexEvent {
     },
     Response(Box<ResponseRecord>),
     Beacon(BeaconEvent),
+    Injections {
+        thread_id: String,
+        items: Vec<HiddenInjection>,
+    },
     Signal {
         thread_id: String,
         turn_id: Option<String>,
@@ -752,14 +757,33 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                         }),
                     })))
                 }
+                "turn_aborted" => {
+                    let ordinal = v.get("ordinal").and_then(Value::as_u64).unwrap_or(0);
+                    let reason = payload
+                        .get("reason")
+                        .and_then(Value::as_str)
+                        .unwrap_or("turn aborted");
+                    let item = build_injection(
+                        format!("codex-abort-{fallback_thread_id}-{ordinal}"),
+                        Provider::Codex,
+                        fallback_thread_id.to_string(),
+                        "turn_aborted",
+                        "Codex runtime",
+                        reason,
+                        timestamp,
+                    );
+                    Some(CodexEvent::Injections {
+                        thread_id: fallback_thread_id.to_string(),
+                        items: vec![item],
+                    })
+                }
                 _ => None,
             }
         }
         "response_item" => {
             let item_type = payload.get("type").and_then(Value::as_str)?;
-            if item_type == "message"
-                && payload.get("role").and_then(Value::as_str) == Some("assistant")
-            {
+            let role = payload.get("role").and_then(Value::as_str).unwrap_or("");
+            if item_type == "message" && role == "assistant" {
                 let item_id = payload
                     .get("id")
                     .and_then(Value::as_str)
@@ -812,6 +836,33 @@ pub fn parse_codex_rollout_line(fallback_thread_id: &str, line: &str) -> Option<
                         "status": status,
                     }),
                 })))
+            } else if item_type == "message" && matches!(role, "developer" | "system" | "user") {
+                let text = payload
+                    .get("content")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|blk| blk.get("text").and_then(Value::as_str))
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .unwrap_or_default();
+                let ordinal = v.get("ordinal").and_then(Value::as_u64).unwrap_or(0);
+                let items = extract_xml_injections(
+                    Provider::Codex,
+                    fallback_thread_id,
+                    &text,
+                    timestamp,
+                    &format!("codex-ri-{fallback_thread_id}-{ordinal}"),
+                );
+                if items.is_empty() {
+                    None
+                } else {
+                    Some(CodexEvent::Injections {
+                        thread_id: fallback_thread_id.to_string(),
+                        items,
+                    })
+                }
             } else {
                 None
             }

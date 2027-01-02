@@ -7,6 +7,7 @@ use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString, c_char};
 use thread_bell_core::forensics::ForensicAudit;
+use thread_bell_core::injections::XraySummary;
 use thread_bell_core::messages;
 use thread_bell_core::model::{
     AlertEvent, AlertSettings, ObserverState, ThreadSummary, TrackerSnapshot, TrackerState,
@@ -42,6 +43,7 @@ struct Output {
     alerts: Vec<AlertEvent>,
     forensics: ForensicAudit,
     pulse: GlobalPulse,
+    xray: XraySummary,
 }
 
 fn process(input_json: &str) -> Result<String, String> {
@@ -56,6 +58,9 @@ fn process(input_json: &str) -> Result<String, String> {
     state.observer = input.snapshot.observer;
     state.forensics = input.snapshot.forensics;
     state.pulse = input.snapshot.pulse;
+    state.asar_archives = input.snapshot.xray.archives;
+    state.archives_scanned_at = input.snapshot.xray.archives_scanned_at;
+    state.recent_interference = input.snapshot.xray.recent_interference;
 
     // Merge server-supplied threads into local state for mobile deduplication & alert evaluation.
     for thread in input.snapshot.threads {
@@ -89,6 +94,7 @@ fn process(input_json: &str) -> Result<String, String> {
         alerts: snap.alerts,
         forensics: snap.forensics,
         pulse: snap.pulse,
+        xray: snap.xray,
     };
     serde_json::to_string(&output).map_err(|e| e.to_string())
 }
@@ -170,6 +176,7 @@ mod tests {
         assert_eq!(first["forensics"]["opt_outs_set"], 2);
         assert_eq!(first["forensics"]["umber_finch_clean"], true);
         assert_eq!(first["pulse"]["elevated_count"], 1);
+        assert!(first["xray"].is_object());
 
         let mut t2 = t.clone();
         t2.active_turn_id = Some("turn-2".into());

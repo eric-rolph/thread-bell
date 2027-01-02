@@ -1,6 +1,7 @@
 //! Strictly read-only local telemetry collectors for Codex, Claude Code, and Antigravity.
 
 pub mod antigravity;
+pub mod asar;
 pub mod claude;
 pub mod codex;
 pub mod forensics;

@@ -29,8 +29,9 @@ flowchart LR
   SRV --> WEB & IOS & AND
 ```
 
-## Highlights (v2.1.0)
+## Highlights (v2.2.0)
 
+- **4-Layer Hidden Context, ASAR Archive & Silent Interference X-Ray**: new `Hidden Context` tab (`x` shortcut) and `thread-bell --xray` CLI inspect (1) baked-in desktop archives (`app.asar` & `ion-dist.asar` marker counts + policy filenames across Claude, Codex, and Antigravity), (2) runtime XML & attachment injections (`system-reminder`, `SYSTEM_MESSAGE`, `INSTRUCTIONS`, `critical_system_reminder`, `thinking_drop`, `deferred_tools_record`), (3) server-side steering (`ip_reminder`, `safety_buffering`, `refusal`), and (4) token-burn loops — with gold `◆ ip_reminder` callouts, magenta reminder chips, and optional `voidfreud-plugins` companion install tips.
 - **Global Pulse (NerfCheck Integration)**: new `Global Pulse` tab (`g` shortcut) and `thread-bell --pulse` CLI pull live zero-key, read-only model/harness regression telemetry and 9 API edge latency probes from [nerfcheck.com](https://www.nerfcheck.com) (`1.3×` calm band, `2.2×` spike band, smooth pure-SVG area chart, zero user data sent).
 - **"Is It Just Me?" Stall Correlation**: every thread's verdict card and stuck diagnosis automatically checks whether its active model or provider API edge probe is experiencing a global spike/latency issue, with one-click jump to Global Pulse.
 - **Local Forensic Privacy Audit & Live Beacon Shield**: new `Privacy Audit` tab (and `thread-bell --audit` CLI) scans Codex, Claude Code, and Antigravity strictly read-only for telemetry opt-outs (`~/.claude/settings.json`), persistent device IDs (`[REDACTED]` presence only), `Umber Finch` / `Glistening Summit` / `Sentry` artifacts, and Codex `analytics-events` / `codex_otel` rows.
@@ -52,6 +53,7 @@ flowchart LR
 .\thread-bell.exe --check   # One-shot live scan across all 3 providers
 .\thread-bell.exe --audit   # Read-only forensic privacy & beacon audit report
 .\thread-bell.exe --pulse   # Live global model status & API edge probes (NerfCheck)
+.\thread-bell.exe --xray    # 4-layer hidden context, ASAR archive & interference X-Ray
 .\thread-bell.exe --serve --bind-lan  # Headless + LAN pairing for iOS/Android
 ```
 

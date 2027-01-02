@@ -20,6 +20,7 @@ final class TrackerClient {
     private(set) var alerts: [Core.AlertItem] = []
     private(set) var forensics: Core.ForensicAuditSummary?
     private(set) var pulse: Core.GlobalPulseSummary?
+    private(set) var xray: Core.XraySummary?
     private(set) var observerActive = false
     private(set) var lastSync: Date?
     private(set) var statusText = "Not paired yet"
@@ -54,6 +55,7 @@ final class TrackerClient {
                 alerts = out.alerts
                 forensics = out.forensics
                 pulse = out.pulse
+                xray = out.xray
                 observerActive = out.observer.active
                 lastSync = .now
                 statusText = "Live · \(threads.filter(\.isActive).count) active"

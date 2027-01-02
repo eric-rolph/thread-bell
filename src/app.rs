@@ -98,6 +98,109 @@ pub fn run_audit_cli() -> Result<(), String> {
     Ok(())
 }
 
+pub fn run_xray_cli() -> Result<(), String> {
+    let mut state = TrackerState::new(platform::hostname());
+    let mut collectors = Collectors::new();
+    collectors.poll_all(&mut state);
+    let now = Utc::now();
+    let archives = crate::collectors::asar::scan_local_archives();
+    state.update_asar_archives(archives, now);
+    let _ = state.evaluate(now);
+    let snap = state.snapshot(now);
+    let x = &snap.xray;
+
+    println!(
+        "Thread Bell 4-Layer Hidden Context & Interference X-Ray — {}",
+        snap.host
+    );
+    println!("\n[Layer 1] Local Desktop Archives (app.asar / ion-dist.asar):");
+    if x.archives.is_empty() {
+        println!("  (no local Electron .asar archives found)");
+    } else {
+        for a in &x.archives {
+            let ver = a.app_version.as_deref().unwrap_or("—");
+            println!(
+                "  {} ({}) {} [{:.1} MB, {} files, {}ms]  systemPrompt={} reminders={} trackers={}",
+                a.app_name,
+                ver,
+                a.archive_name,
+                a.size_bytes as f64 / 1_048_576.0,
+                a.file_count,
+                a.scan_ms,
+                a.system_prompt_refs,
+                a.runtime_reminder_refs,
+                a.tracker_refs
+            );
+            let top: Vec<String> = a
+                .markers
+                .iter()
+                .take(6)
+                .map(|m| format!("{}={}", m.marker, m.count))
+                .collect();
+            if !top.is_empty() {
+                println!("    markers: {}", top.join(", "));
+            }
+            if !a.policy_files.is_empty() {
+                println!(
+                    "    policy/prompt files: {}",
+                    a.policy_files
+                        .iter()
+                        .take(4)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+            }
+        }
+    }
+
+    println!(
+        "\n[Layer 2] Runtime Hidden Context ({} injections, ~{} est. tokens):",
+        x.total_injections, x.total_hidden_tokens
+    );
+    for g in x.top_sections.iter().take(12) {
+        println!(
+            "  [{:12}] {:24} x{:<4} ~{:<7} tok  {}",
+            g.severity, g.kind, g.count, g.est_tokens, g.about
+        );
+    }
+
+    println!(
+        "\n[Layer 3] Silent Interference Events ({}):",
+        x.interference_count
+    );
+    if x.recent_interference.is_empty() {
+        println!("  (none captured in current tail window)");
+    } else {
+        for i in x.recent_interference.iter().take(8) {
+            println!(
+                "  [{}] {} ({}): {}",
+                i.provider.name(),
+                i.kind,
+                i.source,
+                i.preview
+            );
+        }
+    }
+
+    println!(
+        "\n[Layer 4] Token-Burn Warnings ({}):",
+        x.token_burn_threads
+    );
+    for t in snap.threads.iter().filter(|t| t.token_burn.is_some()) {
+        if let Some(b) = &t.token_burn {
+            println!(
+                "  [{}] {} — {} (~{} tok)",
+                t.provider.name(),
+                t.title,
+                b.reason,
+                b.est_wasted_tokens
+            );
+        }
+    }
+    Ok(())
+}
+
 pub fn run_pulse_cli() -> Result<(), String> {
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let client = reqwest::Client::new();
@@ -175,6 +278,19 @@ pub fn run_headless(
         tokio::spawn(async move { poll_loop(s1, None).await });
         let s_pulse = shared.clone();
         tokio::spawn(async move { crate::collectors::pulse::pulse_poll_loop(s_pulse).await });
+        let s_asar = shared.clone();
+        tokio::spawn(async move {
+            if let Ok(archives) =
+                tokio::task::spawn_blocking(crate::collectors::asar::scan_local_archives).await
+            {
+                s_asar
+                    .state
+                    .write()
+                    .await
+                    .update_asar_archives(archives, Utc::now());
+                s_asar.broadcast_snapshot().await;
+            }
+        });
         let s2 = shared.clone();
         tokio::spawn(async move {
             if let Err(e) = observer::run_observer_proxy(observer_port, s2).await {
@@ -254,6 +370,19 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
                 }
             });
             tokio::spawn(async move { crate::collectors::pulse::pulse_poll_loop(s_pulse).await });
+            let s_asar = s_poll.clone();
+            tokio::spawn(async move {
+                if let Ok(archives) =
+                    tokio::task::spawn_blocking(crate::collectors::asar::scan_local_archives).await
+                {
+                    s_asar
+                        .state
+                        .write()
+                        .await
+                        .update_asar_archives(archives, Utc::now());
+                    s_asar.broadcast_snapshot().await;
+                }
+            });
             poll_loop(s_poll, Some((rt_proxy, holder_poll))).await;
         });
     });

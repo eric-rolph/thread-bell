@@ -294,12 +294,49 @@
   .probe-card.bad { border-color: var(--danger-border); background: var(--danger-bg); }
   .probe-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 700; font-size: 13px; }
   .probe-meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+  /* Hidden Context, ASAR & Silent Interference X-Ray */
+  .xray-thread-banner { border-radius: 13px; padding: 11px 14px; margin-bottom: 12px; border: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+  .ip-callout { border: 1.5px solid #eab308; background: rgba(234, 179, 8, 0.11); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+  [data-theme="dark"] .ip-callout { background: rgba(234, 179, 8, 0.08); border-color: #d9a520; }
+  .ip-callout-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; font-weight: 700; color: #a16207; }
+  [data-theme="dark"] .ip-callout-hdr { color: #facc15; }
+  .ip-callout-body { color: var(--text); opacity: 0.92; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; }
+  .burn-callout { border: 1px solid var(--danger-border); background: var(--danger-bg); color: var(--danger-fg); border-radius: 9px; padding: 8px 11px; font-size: 12.5px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .rem-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .rem-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-family: var(--mono); font-size: 11px; font-weight: 600; background: rgba(217, 70, 239, 0.12); color: #a21caf; border: 1px solid rgba(217, 70, 239, 0.3); }
+  [data-theme="dark"] .rem-chip { background: rgba(217, 70, 239, 0.16); color: #f0abfc; border-color: rgba(217, 70, 239, 0.38); }
+  .rem-chip.interference { background: rgba(234, 179, 8, 0.14); color: #a16207; border-color: rgba(234, 179, 8, 0.45); }
+  [data-theme="dark"] .rem-chip.interference { color: #fde047; }
+  .rem-chip.bloat { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-border); }
+
+  .xray-kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 820px) { .xray-kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .xray-kpi-strip { grid-template-columns: 1fr; } }
+
+  .asar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .asar-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 13px 14px; }
+  .asar-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .asar-name { font-weight: 800; font-size: 13.5px; }
+  .asar-meta { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  .asar-tags { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+  .asar-files { font-family: var(--mono); font-size: 10.5px; color: var(--subtle); word-break: break-word; }
+
+  .bar-row { display: grid; grid-template-columns: 195px 1fr 110px; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .bar-row:last-child { border-bottom: none; }
+  @media (max-width: 640px) { .bar-row { grid-template-columns: 1fr auto; } .bar-track { display: none; } }
+  .bar-track { height: 10px; border-radius: 6px; background: var(--surface-soft); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; background: #0e6f56; }
+  .bar-fill.interference { background: #eab308; }
+  .bar-fill.steering { background: #d946ef; }
+  .bar-fill.bloat { background: #f59e0b; }
+  .companion-pre { background: var(--json-bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 11px; overflow-x: auto; margin: 6px 0; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="eyebrow-row">
-    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.1.0</div>
+    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.2.0</div>
     <div class="eyebrow-right">
       <span id="snoozeBadge" class="pill pill-warn" style="display:none">Snoozed</span>
       <span class="conn-dot" id="connDot" title="Live SSE connection"></span>
@@ -387,6 +424,7 @@
         <button id="viewStream">Live stream</button>
         <button id="viewAudit">Privacy Audit <span id="auditTabBadge" class="pill pill-warn" style="display:none;margin-left:3px;font-size:10px;padding:0 5px">0</span></button>
         <button id="viewPulse">Global Pulse <span id="pulseTabBadge" class="pill pill-warn" style="display:none;margin-left:3px;font-size:10px;padding:0 5px">0</span></button>
+        <button id="viewXray">Hidden Context <span id="xrayTabBadge" class="pill pill-warn" style="display:none;margin-left:3px;font-size:10px;padding:0 5px">0</span></button>
       </div>
     </div>
   </div>
@@ -418,6 +456,8 @@
         <button class="btn btn-sm" id="btnDiagJump" style="display:none">Jump to blocker</button>
       </div>
     </div>
+
+    <div class="xray-thread-banner" id="xrayThreadBanner" style="display:none"></div>
 
     <div class="diag-grid" id="diagGrid" style="display:none">
       <div class="diag-card">
@@ -611,6 +651,58 @@
     </div>
     <div class="probe-grid" id="probeGrid"><div class="empty" style="grid-column:1/-1">Waiting for edge probes…</div></div>
   </div>
+
+  <div id="xrayPane" style="display:none">
+    <div class="audit-hero">
+      <div class="audit-eyebrow">
+        <span class="audit-pill clean" id="xrayHeroPill"><span class="audit-pill-dot"></span><span id="xrayHeroBadge">4-LAYER HIDDEN CONTEXT &amp; INTERFERENCE X-RAY</span></span>
+        <span style="font-size:11px;font-weight:700;letter-spacing:0.06em;color:var(--subtle);text-transform:uppercase">READ-ONLY · ZERO EXTRA TOKEN COST</span>
+      </div>
+      <h2 class="audit-headline" id="xrayHeadline">Inspecting local archives, runtime reminders &amp; silent interference…</h2>
+      <div class="audit-sub" id="xraySub">Covers baked-in desktop archives (app.asar / ion-dist.asar), runtime XML &amp; attachment injections, server-side steering (ip_reminder, safety_buffering, thinking_drop), and token-burn loops. Raw user prompts are never captured.</div>
+      <div class="audit-actions">
+        <button class="btn btn-primary btn-sm" id="btnXrayRescan">Rescan app.asar</button>
+        <button class="btn btn-sm" id="btnXrayTestIp" title="Inject a synthetic Anthropic ip_reminder event to test detection and callout styling">Test ip_reminder</button>
+        <span style="font-size:11.5px;color:var(--subtle)" id="xrayScanTime"></span>
+      </div>
+    </div>
+
+    <div class="xray-kpi-strip">
+      <div class="audit-kpi" id="xkpiAsar"><div class="audit-kpi-val" id="xkpiAsarVal">0 archives</div><div class="audit-kpi-sub" id="xkpiAsarSub">app.asar / ion-dist.asar</div></div>
+      <div class="audit-kpi" id="xkpiHidden"><div class="audit-kpi-val" id="xkpiHiddenVal">~0 tok</div><div class="audit-kpi-sub" id="xkpiHiddenSub">0 runtime injections</div></div>
+      <div class="audit-kpi" id="xkpiInterf"><div class="audit-kpi-val" id="xkpiInterfVal">0 events</div><div class="audit-kpi-sub">ip_reminder · thinking_drop · safety</div></div>
+      <div class="audit-kpi" id="xkpiBurn"><div class="audit-kpi-val" id="xkpiBurnVal">0 threads</div><div class="audit-kpi-sub">token-burn warnings</div></div>
+    </div>
+
+    <div class="section-hdr">
+      <h2>Layer 1 · Local Desktop Archives (app.asar &amp; ion-dist.asar)</h2>
+      <span style="font-size:12px;color:var(--muted)">Baked-in systemPrompt, reminder &amp; tracker marker counts</span>
+    </div>
+    <div class="asar-grid" id="asarGrid"><div class="empty" style="grid-column:1/-1">Scanning local Electron .asar archives…</div></div>
+
+    <div class="card" style="margin-bottom:14px">
+      <div class="audit-panel-hdr"><span>Layer 2 · Runtime Hidden Context Bloat (by est. tokens)</span><span class="pill pill-prov">READ-ONLY</span></div>
+      <div id="xrayBars"><div class="empty" style="padding:16px">No runtime hidden context injections captured yet.</div></div>
+    </div>
+
+    <div class="audit-two-col">
+      <div class="audit-panel">
+        <div class="audit-panel-hdr"><span>Layer 3 · Silent Interference &amp; Steering Feed</span><span id="xrayIntCount" style="font-family:var(--mono)">0 events</span></div>
+        <div id="xrayIntFeed"><div class="empty" style="padding:16px">No interference events in current window — click <strong>Test ip_reminder</strong> to preview.</div></div>
+      </div>
+      <div class="audit-panel">
+        <div class="audit-panel-hdr"><span>Claude Code In-Terminal Companion</span><span class="pill pill-prov">voidfreud-plugins</span></div>
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">Thread Bell watches Codex, Claude Code, and Antigravity passively from outside. If you also want live in-terminal reminder display and system-prompt muting inside Claude Code:</div>
+        <div style="font-size:11.5px;font-weight:700">Show reminders &amp; ip_reminder in terminal</div>
+        <pre class="companion-pre">claude plugin install reminder-lines --marketplace voidfreud/voidfreud-plugins</pre>
+        <div style="font-size:11.5px;font-weight:700">Read &amp; trim system prompt sections</div>
+        <pre class="companion-pre">claude plugin install prompt-trim --marketplace voidfreud/voidfreud-plugins</pre>
+        <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn btn-sm" id="btnCopyVoidfreud">Copy install commands</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Alerts Modal -->
@@ -645,6 +737,7 @@
       <div class="field-row"><div><div class="field-label">Alert on cloaked tracking beacons</div><div class="field-hint">Fire alert if a first-party cloaked tracker (e.g. s-cdn.anthropic.com) hits the wire</div></div><input type="checkbox" id="s_tracker"></div>
       <div class="field-row"><div><div class="field-label">Enable Global Pulse (NerfCheck)</div><div class="field-hint">Anonymous read-only GET to nerfcheck.com every 3m (zero user data sent)</div></div><input type="checkbox" id="s_pulse"></div>
       <div class="field-row"><div><div class="field-label">Alert on global model degradation</div><div class="field-hint">Notify once/day if an active local model hits a global nerf spike</div></div><input type="checkbox" id="s_pulse_alert"></div>
+      <div class="field-row"><div><div class="field-label">Alert on silent interference</div><div class="field-hint">Notify on fresh ip_reminder, thinking_drop, safety_buffering, or refusal events</div></div><input type="checkbox" id="s_interference"></div>
       <div class="field-row"><div><div class="field-label">Thinking warn / stuck (sec)</div></div><div style="display:flex;gap:6px"><input type="number" id="s_tw" style="width:74px" min="15"><input type="number" id="s_ts" style="width:74px" min="30"></div></div>
       <div class="field-row"><div><div class="field-label">Tool warn / stuck (sec)</div></div><div style="display:flex;gap:6px"><input type="number" id="s_ow" style="width:74px" min="15"><input type="number" id="s_os" style="width:74px" min="30"></div></div>
       <div class="field-row"><div><div class="field-label">Min completion alert (sec)</div></div><input type="number" id="s_mc" style="width:88px" min="10"></div>
@@ -678,6 +771,7 @@
     <div class="field-row"><span>Expand / collapse all response cards</span><span class="kbd">e</span></div>
     <div class="field-row"><span>Open Privacy Audit tab</span><span class="kbd">p</span></div>
     <div class="field-row"><span>Open Global Pulse tab</span><span class="kbd">g</span></div>
+    <div class="field-row"><span>Open Hidden Context X-Ray tab</span><span class="kbd">x</span></div>
     <div class="field-row"><span>Toggle light / dark theme</span><span class="kbd">d</span></div>
     <div class="field-row"><span>Close modals / clear search</span><span class="kbd">Esc</span></div>
   </div>
@@ -1055,19 +1149,27 @@
     $("pulseTabBadge").textContent = String(gpElev);
     $("pulseTabBadge").className = "pill " + ((gPulse.spike_count || 0) > 0 ? "pill-stuck" : "pill-warn");
 
+    // Hidden Context tab badge
+    const xRay = snapshot.xray || {};
+    const xrBadge = (xRay.interference_count || 0) + (xRay.token_burn_threads || 0);
+    $("xrayTabBadge").style.display = xrBadge > 0 ? "inline-flex" : "none";
+    $("xrayTabBadge").textContent = String(xrBadge);
+    $("xrayTabBadge").className = "pill " + ((xRay.interference_count || 0) > 0 ? "pill-stuck" : "pill-warn");
+
     // Urgent alert banner
     const unack = (snapshot.alerts || []).filter(a => !a.acknowledged);
-    const urgent = unack.find(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon" || a.kind === "global_degradation");
+    const urgent = unack.find(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon" || a.kind === "global_degradation" || a.kind === "silent_interference");
     $("alertCountBadge").style.display = unack.length ? "inline-flex" : "none";
     $("alertCountBadge").textContent = String(unack.length);
     if (urgent) {
       $("alertBanner").className = "alert-banner show";
       $("alertBannerTitle").textContent = `${provName(urgent.provider)}: ${urgent.kind.replace(/_/g," ").toUpperCase()} — ${urgent.title}`;
       $("alertBannerDetail").textContent = urgent.detail;
-      $("btnBannerJump").textContent = urgent.kind === "tracking_beacon" ? "Open Privacy Audit" : urgent.kind === "global_degradation" ? "Open Global Pulse" : "Inspect thread";
+      $("btnBannerJump").textContent = urgent.kind === "tracking_beacon" ? "Open Privacy Audit" : urgent.kind === "global_degradation" ? "Open Global Pulse" : urgent.kind === "silent_interference" ? "Open Hidden Context" : "Inspect thread";
       $("btnBannerJump").onclick = () => {
         if (urgent.kind === "tracking_beacon") { viewMode = "audit"; updateViewMode(); render(); return; }
         if (urgent.kind === "global_degradation") { selectedPulseId = urgent.thread_id.replace(/^pulse:/, ""); viewMode = "pulse"; updateViewMode(); render(); return; }
+        if (urgent.kind === "silent_interference") { viewMode = "xray"; updateViewMode(); render(); return; }
         filterProv = "all"; viewMode = "inspector"; updateViewMode(); selectedKey = `${urgent.provider}:${urgent.thread_id}`; render();
       };
       $("btnBannerAck").onclick = async () => { await fetch(`/api/v1/alerts/${encodeURIComponent(urgent.id)}/ack`, { method: "POST", headers: apiHeaders }); };
@@ -1078,6 +1180,7 @@
     if (viewMode === "stream") { renderStream(filtered); return; }
     if (viewMode === "audit") { renderAudit(); return; }
     if (viewMode === "pulse") { renderPulse(); return; }
+    if (viewMode === "xray") { renderXray(); return; }
 
     // Thread grid
     if (!filtered.length) {
@@ -1161,6 +1264,32 @@
       }
     } else {
       $("diagBanner").style.display = "none";
+    }
+
+    // Inspector Hidden Context & Interference Banner
+    const hid = selThread.hidden_injections || [];
+    const burn = selThread.token_burn;
+    if (hid.length || burn) {
+      let html = "";
+      if (burn) {
+        const costTxt = burn.est_wasted_usd > 0 ? ` · est. ${fmtUsd(burn.est_wasted_usd)}` : "";
+        const tokTxt = burn.est_wasted_tokens > 0 ? ` · ~${burn.est_wasted_tokens.toLocaleString()} tok` : "";
+        html += `<div class="burn-callout"><span>🔥 Token-Burn Warning: ${esc(burn.reason)}${tokTxt}${costTxt}</span><button class="btn btn-sm" id="btnJumpXrayBurn">Inspect X-Ray</button></div>`;
+      }
+      const interf = hid.filter(g => g.severity === "interference");
+      for (const g of interf.slice(0, 3)) {
+        html += `<div class="ip-callout"><div class="ip-callout-hdr"><span>◆ ${esc(g.kind)} (${esc(g.source)})</span><span class="pill pill-warn">×${g.count} · ~${g.est_tokens} tok</span></div><div class="ip-callout-body">${esc(g.sample_preview || g.about)}</div></div>`;
+      }
+      if (hid.length) {
+        const chips = hid.slice(0, 10).map(g => `<span class="rem-chip ${esc(g.severity)}" title="${esc(g.about)}">${esc(g.kind)} ×${g.count} · ~${g.est_tokens} tok</span>`).join("");
+        html += `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="rem-chips">${chips}</div><button class="btn btn-sm" id="btnJumpXrayChips">Open Hidden Context →</button></div>`;
+      }
+      $("xrayThreadBanner").style.display = "flex";
+      $("xrayThreadBanner").innerHTML = html;
+      const b1 = $("btnJumpXrayBurn"); if (b1) b1.onclick = () => { viewMode = "xray"; updateViewMode(); render(); };
+      const b2 = $("btnJumpXrayChips"); if (b2) b2.onclick = () => { viewMode = "xray"; updateViewMode(); render(); };
+    } else {
+      $("xrayThreadBanner").style.display = "none";
     }
 
     $("diagGrid").style.display = "grid";
@@ -1545,15 +1674,100 @@
     }
   }
 
+  function renderXray() {
+    const x = snapshot?.xray || {};
+    const archives = x.archives || [];
+    const sections = x.top_sections || [];
+    const recentInt = x.recent_interference || [];
+    $("xrayScanTime").textContent = x.archives_scanned_at ? `Archives scanned ${fmtTime(x.archives_scanned_at)}` : "";
+
+    const totalSysRefs = archives.reduce((a, r) => a + (r.system_prompt_refs || 0), 0);
+    const totalRemRefs = archives.reduce((a, r) => a + (r.runtime_reminder_refs || 0), 0);
+    const intCnt = x.interference_count || 0;
+    const burnCnt = x.token_burn_threads || 0;
+    $("xrayHeroPill").className = "audit-pill" + (intCnt === 0 && burnCnt === 0 ? " clean" : "");
+    if (intCnt > 0) {
+      $("xrayHeadline").innerHTML = `<em>${intCnt} silent interference event${intCnt === 1 ? "" : "s"}</em> &amp; ~${Math.round((x.total_hidden_tokens || 0) / 1000)}k hidden tokens detected.`;
+    } else {
+      $("xrayHeadline").innerHTML = `${archives.length} local archive${archives.length === 1 ? "" : "s"} indexed · <em class="ok">~${Math.round((x.total_hidden_tokens || 0) / 1000)}k runtime hidden tokens</em> tracked.`;
+    }
+
+    $("xkpiAsar").className = "audit-kpi " + (archives.length ? "warn" : "clean");
+    $("xkpiAsarVal").textContent = `${archives.length} archive${archives.length === 1 ? "" : "s"}`;
+    $("xkpiAsarSub").textContent = `${totalSysRefs} systemPrompt · ${totalRemRefs} reminder refs`;
+
+    $("xkpiHidden").className = "audit-kpi " + ((x.total_hidden_tokens || 0) >= 15000 ? "warn" : "clean");
+    $("xkpiHiddenVal").textContent = `~${((x.total_hidden_tokens || 0) / 1000).toFixed(1)}k tok`;
+    $("xkpiHiddenSub").textContent = `${x.total_injections || 0} injections (${((x.total_hidden_chars || 0) / 1000).toFixed(1)}k chars)`;
+
+    $("xkpiInterf").className = "audit-kpi " + (intCnt > 0 ? "danger" : "clean");
+    $("xkpiInterfVal").textContent = `${intCnt} event${intCnt === 1 ? "" : "s"}`;
+
+    $("xkpiBurn").className = "audit-kpi " + (burnCnt > 0 ? "danger" : "clean");
+    $("xkpiBurnVal").textContent = `${burnCnt} thread${burnCnt === 1 ? "" : "s"}`;
+
+    if (!archives.length) {
+      $("asarGrid").innerHTML = `<div class="empty" style="grid-column:1/-1">No local Electron .asar archives discovered yet — click <strong>Rescan app.asar</strong>.</div>`;
+    } else {
+      $("asarGrid").innerHTML = archives.map(a => {
+        const mb = ((a.size_bytes || 0) / 1048576).toFixed(1);
+        const topMarkers = (a.markers || []).slice(0, 6).map(m => {
+          const cls = m.category === "tracker" ? "pill-stuck" : m.category === "system_prompt" ? "pill-think" : "pill-warn";
+          return `<span class="pill ${cls}">${esc(m.marker)}: ${m.count}</span>`;
+        }).join("");
+        const filesTxt = (a.policy_files || []).length ? `Policy/prompt files: ${a.policy_files.slice(0, 4).join(", ")}` : "";
+        return `<div class="asar-card">
+          <div class="asar-top"><span class="asar-name">${esc(a.app_name)} · ${esc(a.archive_name)}</span><span class="pill pill-prov">${esc(a.app_version || "local")}</span></div>
+          <div class="asar-meta">${mb} MB · ${a.file_count} files · ${a.scan_ms}ms · ${a.system_prompt_refs} sys / ${a.runtime_reminder_refs} rem / ${a.tracker_refs} trk</div>
+          <div class="asar-tags">${topMarkers || `<span class="pill pill-ok">0 marker hits</span>`}</div>
+          ${filesTxt ? `<div class="asar-files">${esc(filesTxt)}</div>` : ""}
+        </div>`;
+      }).join("");
+    }
+
+    if (!sections.length) {
+      $("xrayBars").innerHTML = `<div class="empty" style="padding:16px">No runtime hidden context injections captured yet.</div>`;
+    } else {
+      const maxTok = Math.max(1, ...sections.map(s => s.est_tokens || 0));
+      $("xrayBars").innerHTML = sections.slice(0, 14).map(s => {
+        const pct = Math.max(2, Math.round(((s.est_tokens || 0) / maxTok) * 100));
+        return `<div class="bar-row">
+          <div><strong style="font-family:var(--mono);font-size:11.5px">${esc(s.kind)}</strong><div style="font-size:10.5px;color:var(--subtle)">${esc(s.about)}</div></div>
+          <div class="bar-track"><div class="bar-fill ${esc(s.severity)}" style="width:${pct}%"></div></div>
+          <div style="text-align:right;font-family:var(--mono);font-size:11.5px">×${s.count} · ~${(s.est_tokens || 0).toLocaleString()} tok</div>
+        </div>`;
+      }).join("");
+    }
+
+    $("xrayIntCount").textContent = `${recentInt.length} event${recentInt.length === 1 ? "" : "s"}`;
+    if (!recentInt.length) {
+      $("xrayIntFeed").innerHTML = `<div class="empty" style="padding:16px">No interference events in current window — click <strong>Test ip_reminder</strong> to preview.</div>`;
+    } else {
+      $("xrayIntFeed").innerHTML = recentInt.slice(0, 20).map(i => `
+        <div class="ip-callout" style="margin-bottom:8px;cursor:pointer" data-xjump="${esc(i.provider + ":" + i.thread_id)}">
+          <div class="ip-callout-hdr">
+            <span>◆ ${esc(i.kind)} (${esc(i.source)})</span>
+            <span style="display:flex;gap:5px;align-items:center"><span class="pill pill-prov">${esc(provName(i.provider))}</span><span style="font-size:11px;font-weight:500">${esc(fmtTime(i.timestamp))}</span></span>
+          </div>
+          <div class="ip-callout-body">${esc(i.preview)}</div>
+        </div>`).join("");
+      document.querySelectorAll("[data-xjump]").forEach(el => {
+        el.onclick = () => { filterProv = "all"; selectedKey = el.dataset.xjump; viewMode = "inspector"; updateViewMode(); render(); };
+      });
+    }
+  }
+
   function updateViewMode() {
     $("viewInspector").className = viewMode === "inspector" ? "active" : "";
     $("viewStream").className = viewMode === "stream" ? "active" : "";
     $("viewAudit").className = viewMode === "audit" ? "active" : "";
     $("viewPulse").className = viewMode === "pulse" ? "active" : "";
+    $("viewXray").className = viewMode === "xray" ? "active" : "";
     $("inspectorPane").style.display = viewMode === "inspector" ? "block" : "none";
     $("streamPane").style.display = viewMode === "stream" ? "block" : "none";
     $("auditPane").style.display = viewMode === "audit" ? "block" : "none";
     $("pulsePane").style.display = viewMode === "pulse" ? "block" : "none";
+    $("xrayPane").style.display = viewMode === "xray" ? "block" : "none";
   }
 
   document.querySelectorAll("#filterBar .chip").forEach(b => { b.onclick = () => { filterProv = b.dataset.prov; render(); }; });
@@ -1562,6 +1776,20 @@
   $("viewStream").onclick = () => { viewMode = "stream"; updateViewMode(); render(); };
   $("viewAudit").onclick = () => { viewMode = "audit"; updateViewMode(); render(); };
   $("viewPulse").onclick = () => { viewMode = "pulse"; updateViewMode(); render(); };
+  $("viewXray").onclick = () => { viewMode = "xray"; updateViewMode(); render(); };
+  $("btnXrayRescan").onclick = async () => {
+    $("btnXrayRescan").textContent = "Scanning…";
+    await fetch("/api/v1/xray/rescan-archives", { method: "POST", headers: apiHeaders });
+    setTimeout(() => { $("btnXrayRescan").textContent = "Rescan app.asar"; }, 600);
+  };
+  $("btnXrayTestIp").onclick = async () => {
+    await fetch("/api/v1/injections/test-ip-reminder", { method: "POST", headers: apiHeaders });
+  };
+  $("btnCopyVoidfreud").onclick = async () => {
+    await navigator.clipboard.writeText("claude plugin install reminder-lines --marketplace voidfreud/voidfreud-plugins\nclaude plugin install prompt-trim --marketplace voidfreud/voidfreud-plugins");
+    $("btnCopyVoidfreud").textContent = "Copied!";
+    setTimeout(() => { $("btnCopyVoidfreud").textContent = "Copy install commands"; }, 1400);
+  };
   $("pulseKindModels").onclick = () => { pulseKind = "models"; selectedPulseId = null; renderPulse(); };
   $("pulseKindTools").onclick = () => { pulseKind = "tools"; selectedPulseId = null; renderPulse(); };
   $("pcModeRatio").onclick = () => { pulseChartMode = "ratio"; renderPulse(); };
@@ -1651,7 +1879,7 @@
   $("btnSettings").onclick = () => {
     const s = snapshot?.settings || {};
     $("s_codex").checked = !!s.codex; $("s_claude").checked = !!s.claude; $("s_agy").checked = !!s.antigravity;
-    $("s_sound").checked = !!s.sound; $("s_stuck").checked = !!s.alert_on_stuck; $("s_rl").checked = !!s.alert_on_rate_limit; $("s_done").checked = !!s.alert_on_complete; $("s_tracker").checked = s.alert_on_tracker !== false; $("s_pulse").checked = s.enable_global_pulse !== false; $("s_pulse_alert").checked = s.alert_on_global_degradation !== false;
+    $("s_sound").checked = !!s.sound; $("s_stuck").checked = !!s.alert_on_stuck; $("s_rl").checked = !!s.alert_on_rate_limit; $("s_done").checked = !!s.alert_on_complete; $("s_tracker").checked = s.alert_on_tracker !== false; $("s_pulse").checked = s.enable_global_pulse !== false; $("s_pulse_alert").checked = s.alert_on_global_degradation !== false; $("s_interference").checked = s.alert_on_interference !== false;
     $("s_tw").value = s.thinking_warn_secs ?? 90; $("s_ts").value = s.thinking_stuck_secs ?? 180;
     $("s_ow").value = s.tool_warn_secs ?? 180; $("s_os").value = s.tool_stuck_secs ?? 360; $("s_mc").value = s.min_complete_alert_secs ?? 60;
     $("s_lan").checked = !!s.lan_sync_enabled; $("s_webhook").value = s.alert_webhook_url || "";
@@ -1662,7 +1890,7 @@
       codex: $("s_codex").checked, claude: $("s_claude").checked, antigravity: $("s_agy").checked, sound: $("s_sound").checked,
       alert_on_stuck: $("s_stuck").checked, alert_on_suspect_stall: false, alert_on_rate_limit: $("s_rl").checked,
       alert_on_error: $("s_rl").checked, alert_on_complete: $("s_done").checked, alert_on_tracker: $("s_tracker").checked,
-      enable_global_pulse: $("s_pulse").checked, alert_on_global_degradation: $("s_pulse_alert").checked,
+      enable_global_pulse: $("s_pulse").checked, alert_on_global_degradation: $("s_pulse_alert").checked, alert_on_interference: $("s_interference").checked,
       thinking_warn_secs: parseInt($("s_tw").value, 10) || 90, thinking_stuck_secs: parseInt($("s_ts").value, 10) || 180,
       tool_warn_secs: parseInt($("s_ow").value, 10) || 180, tool_stuck_secs: parseInt($("s_os").value, 10) || 360,
       min_complete_alert_secs: parseInt($("s_mc").value, 10) || 60, auto_select_new_chats: true,
@@ -1708,6 +1936,7 @@
     else if (e.key === "e") $("btnExpandAll").click();
     else if (e.key === "p") $("viewAudit").click();
     else if (e.key === "g") $("viewPulse").click();
+    else if (e.key === "x") $("viewXray").click();
     else if (e.key === "?") $("helpModal").classList.add("open");
     else if (e.key === "j" || e.key === "k") {
       const list = filteredThreads(); if (!list.length) return;

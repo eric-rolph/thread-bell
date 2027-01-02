@@ -278,6 +278,9 @@ fn apply_codex_event(state: &mut TrackerState, ev: CodexEvent, now: DateTime<Utc
         CodexEvent::Beacon(beacon) => {
             state.record_beacon(beacon, now);
         }
+        CodexEvent::Injections { items, .. } => {
+            let _ = state.record_injections(items, now);
+        }
         CodexEvent::Signal {
             thread_id,
             turn_id,

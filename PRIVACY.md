@@ -30,6 +30,11 @@ Settings or the `Global Pulse` tab), Thread Bell performs anonymous `GET` reques
 to `https://www.nerfcheck.com/api/status` and `/api/v1/probes` to correlate local stalls against
 global model/API outages. No local user IDs, thread titles, prompts, or credentials are ever sent.
 
+**Hidden Context & ASAR X-Ray (read-only).** Thread Bell scans local Electron archives (`app.asar`,
+`ion-dist.asar`) solely to count marker strings and list policy/prompt filenames—never dumping full
+proprietary prompt bodies. Runtime inspection extracts only hidden harness/server tags and attachment
+metadata (excluding `<USER_REQUEST>` raw user prompts), and redacts all previews locally.
+
 **What it stores.** Only your alert settings and local pairing token are written to your OS app data
 directory (`%LOCALAPPDATA%\Thread Bell` on Windows, `~/Library/Application Support/Thread Bell` on
 macOS). Run `thread-bell --uninstall` to remove them.

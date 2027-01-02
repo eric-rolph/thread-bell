@@ -1,5 +1,6 @@
 //! Parsers for Claude Code session files (`~/.claude/sessions/*.json`) and JSONL transcripts.
 
+use crate::injections::{HiddenInjection, build_injection, extract_xml_injections};
 use crate::model::{AlertKind, MetadataRow, Provider, ResponseRecord, TimingBreakdown, UsageStats};
 use crate::parsers::{from_unix_millis, parse_timestamp};
 use crate::sanitize::redact_secrets;
@@ -48,6 +49,10 @@ pub enum ClaudeEvent {
         timestamp: DateTime<Utc>,
     },
     AssistantResponse(Box<ResponseRecord>),
+    Injections {
+        session_id: String,
+        items: Vec<HiddenInjection>,
+    },
     Signal {
         session_id: String,
         kind: AlertKind,
@@ -266,6 +271,10 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
             let mut anomalies = Vec::new();
             if stop_reason == Some("max_tokens") {
                 anomalies.push("Hit max_tokens stop reason".into());
+            } else if stop_reason == Some("refusal") {
+                anomalies.push("Stop reason: refusal".into());
+            } else if stop_reason == Some("model_context_window_exceeded") {
+                anomalies.push("Stop reason: context window exceeded".into());
             }
             if fallback_credit.is_some() {
                 anomalies.push("Fallback credit active".into());
@@ -443,6 +452,7 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 Some("end_turn") => "Final answer",
                 Some("tool_use") => "Tool call",
                 Some("max_tokens") => "Max tokens",
+                Some("refusal") => "Refusal",
                 Some(other) => other,
                 None => "Streaming",
             }
@@ -500,6 +510,62 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                 sanitized_json,
             })))
         }
+        "attachment" => {
+            let att = v.get("attachment")?;
+            let att_type = att
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or("attachment");
+            let raw_str = att
+                .get("content")
+                .or_else(|| att.get("text"))
+                .or_else(|| att.get("reminder"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| att.to_string());
+            let uuid = v
+                .get("uuid")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{}", timestamp.timestamp_millis()));
+            let item = build_injection(
+                format!("claude-att-{uuid}"),
+                Provider::Claude,
+                session_id.clone(),
+                att_type,
+                "Claude Code",
+                &raw_str,
+                timestamp,
+            );
+            Some(ClaudeEvent::Injections {
+                session_id,
+                items: vec![item],
+            })
+        }
+        "user" => {
+            let msg = v.get("message")?;
+            let text = extract_claude_content_text(msg.get("content"));
+            if text.is_empty() {
+                return None;
+            }
+            let uuid = v
+                .get("uuid")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{}", timestamp.timestamp_millis()));
+            let items = extract_xml_injections(
+                Provider::Claude,
+                &session_id,
+                &text,
+                timestamp,
+                &format!("claude-usr-{uuid}"),
+            );
+            if items.is_empty() {
+                None
+            } else {
+                Some(ClaudeEvent::Injections { session_id, items })
+            }
+        }
         "system" => {
             let subtype = v.get("subtype").and_then(Value::as_str).unwrap_or("");
             let level = v.get("level").and_then(Value::as_str).unwrap_or("");
@@ -522,10 +588,43 @@ pub fn parse_claude_jsonl_line(fallback_session_id: &str, line: &str) -> Option<
                     timestamp,
                 })
             } else {
-                None
+                let text = v
+                    .get("content")
+                    .or_else(|| v.get("message").and_then(|m| m.get("content")))
+                    .map(|c| extract_claude_content_text(Some(c)))
+                    .unwrap_or_default();
+                let uuid = v
+                    .get("uuid")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| format!("{}", timestamp.timestamp_millis()));
+                let items = extract_xml_injections(
+                    Provider::Claude,
+                    &session_id,
+                    &text,
+                    timestamp,
+                    &format!("claude-sys-{uuid}"),
+                );
+                if items.is_empty() {
+                    None
+                } else {
+                    Some(ClaudeEvent::Injections { session_id, items })
+                }
             }
         }
         _ => None,
+    }
+}
+
+fn extract_claude_content_text(content: Option<&Value>) -> String {
+    match content {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .filter_map(|blk| blk.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
     }
 }
 

@@ -15,7 +15,7 @@ cat > "$APP/Contents/Info.plist" << 'EOF'
   <key>CFBundleExecutable</key><string>thread-bell</string>
   <key>CFBundleIdentifier</key><string>io.github.eric-rolph.thread-bell</string>
   <key>CFBundleName</key><string>Thread Bell</string>
-  <key>CFBundleVersion</key><string>2.1.0</string>
+  <key>CFBundleVersion</key><string>2.2.0</string>
   <key>LSUIElement</key><true/>
 </dict>
 </plist>

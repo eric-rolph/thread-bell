@@ -369,6 +369,14 @@ pub struct ThreadSummary {
     pub last_error_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub global_context: Option<crate::pulse::ThreadGlobalContext>,
+    #[serde(default)]
+    pub hidden_injections: Vec<crate::injections::InjectionGroup>,
+    #[serde(default)]
+    pub hidden_est_tokens: u64,
+    #[serde(default)]
+    pub interference_count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_burn: Option<crate::injections::TokenBurnWarning>,
 }
 
 fn default_verdict_level() -> String {
@@ -433,6 +441,10 @@ impl ThreadSummary {
             last_error: None,
             last_error_at: None,
             global_context: None,
+            hidden_injections: Vec::new(),
+            hidden_est_tokens: 0,
+            interference_count: 0,
+            token_burn: None,
         }
     }
 
@@ -456,6 +468,7 @@ pub enum AlertKind {
     Completed,
     TrackingBeacon,
     GlobalDegradation,
+    SilentInterference,
 }
 
 impl AlertKind {
@@ -466,6 +479,7 @@ impl AlertKind {
                 | AlertKind::RateLimited
                 | AlertKind::Error
                 | AlertKind::TrackingBeacon
+                | AlertKind::SilentInterference
         )
     }
 }
@@ -503,6 +517,7 @@ pub struct AlertSettings {
     pub alert_on_tracker: bool,
     pub enable_global_pulse: bool,
     pub alert_on_global_degradation: bool,
+    pub alert_on_interference: bool,
     pub thinking_warn_secs: u64,
     pub thinking_stuck_secs: u64,
     pub tool_warn_secs: u64,
@@ -528,6 +543,7 @@ impl Default for AlertSettings {
             alert_on_tracker: true,
             enable_global_pulse: true,
             alert_on_global_degradation: true,
+            alert_on_interference: true,
             thinking_warn_secs: 90,
             thinking_stuck_secs: 180,
             tool_warn_secs: 180,
@@ -570,6 +586,7 @@ impl AlertSettings {
             AlertKind::Completed => self.alert_on_complete,
             AlertKind::TrackingBeacon => self.alert_on_tracker,
             AlertKind::GlobalDegradation => self.alert_on_global_degradation,
+            AlertKind::SilentInterference => self.alert_on_interference,
         }
     }
 }
@@ -618,6 +635,8 @@ pub struct TrackerSnapshot {
     pub forensics: crate::forensics::ForensicAudit,
     #[serde(default)]
     pub pulse: crate::pulse::GlobalPulse,
+    #[serde(default)]
+    pub xray: crate::injections::XraySummary,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -633,6 +652,14 @@ pub struct TrackerState {
     pub forensics: crate::forensics::ForensicAudit,
     #[serde(default)]
     pub pulse: crate::pulse::GlobalPulse,
+    #[serde(default)]
+    pub recent_interference: Vec<crate::injections::HiddenInjection>,
+    #[serde(default)]
+    pub seen_injection_ids: HashSet<String>,
+    #[serde(default)]
+    pub asar_archives: Vec<crate::injections::AsarArchiveReport>,
+    #[serde(default)]
+    pub archives_scanned_at: Option<DateTime<Utc>>,
     #[serde(default)]
     pub alerted_keys: HashSet<String>,
     #[serde(default)]
@@ -733,6 +760,104 @@ impl TrackerState {
 
     pub fn is_snoozed(&self, now: DateTime<Utc>) -> bool {
         self.snoozed_until.is_some_and(|until| until > now)
+    }
+
+    pub fn update_asar_archives(
+        &mut self,
+        archives: Vec<crate::injections::AsarArchiveReport>,
+        now: DateTime<Utc>,
+    ) {
+        self.asar_archives = archives;
+        self.archives_scanned_at = Some(now);
+    }
+
+    pub fn record_injections(
+        &mut self,
+        items: Vec<crate::injections::HiddenInjection>,
+        now: DateTime<Utc>,
+    ) -> Vec<AlertEvent> {
+        let mut emitted = Vec::new();
+        for item in items {
+            if !self.seen_injection_ids.insert(item.id.clone()) {
+                continue;
+            }
+            if self.seen_injection_ids.len() > crate::injections::MAX_SEEN_INJECTION_IDS {
+                self.seen_injection_ids.clear();
+                self.seen_injection_ids.insert(item.id.clone());
+            }
+
+            let is_interference = item.severity == "interference";
+            let is_fresh = (now - item.timestamp).num_seconds().abs() <= 300;
+            let t = self.ensure_thread(item.provider, &item.thread_id, item.timestamp);
+            t.hidden_est_tokens = t.hidden_est_tokens.saturating_add(item.est_tokens);
+            if is_interference {
+                t.interference_count = t.interference_count.saturating_add(1);
+            }
+            if let Some(grp) = t
+                .hidden_injections
+                .iter_mut()
+                .find(|g| g.kind == item.kind && g.source == item.source)
+            {
+                grp.count = grp.count.saturating_add(1);
+                grp.total_chars = grp.total_chars.saturating_add(item.chars as u64);
+                grp.est_tokens = grp.est_tokens.saturating_add(item.est_tokens);
+                if item.timestamp >= grp.last_seen_at {
+                    grp.last_seen_at = item.timestamp;
+                    grp.sample_preview = item.preview.clone();
+                }
+            } else {
+                t.hidden_injections.push(crate::injections::InjectionGroup {
+                    kind: item.kind.clone(),
+                    source: item.source.clone(),
+                    severity: item.severity.clone(),
+                    about: item.about.clone(),
+                    count: 1,
+                    total_chars: item.chars as u64,
+                    est_tokens: item.est_tokens,
+                    last_seen_at: item.timestamp,
+                    sample_preview: item.preview.clone(),
+                });
+                t.hidden_injections
+                    .sort_by_key(|g| std::cmp::Reverse(g.est_tokens));
+                t.hidden_injections.truncate(24);
+            }
+
+            if is_interference || item.kind == "system-reminder" {
+                if is_interference {
+                    self.recent_interference.insert(0, item.clone());
+                    self.recent_interference
+                        .truncate(crate::injections::MAX_RECENT_INTERFERENCE);
+                }
+                if is_interference
+                    && is_fresh
+                    && self.settings.alert_on_interference
+                    && !self.is_snoozed(now)
+                {
+                    let akey = format!("inj:{}", item.id);
+                    if !self.alerted_keys.contains(&akey) {
+                        self.alerted_keys.insert(akey);
+                        self.alert_seq = self.alert_seq.saturating_add(1);
+                        let alert = AlertEvent {
+                            id: format!("alert-{}-{}", now.timestamp_millis(), self.alert_seq),
+                            provider: item.provider,
+                            kind: AlertKind::SilentInterference,
+                            thread_id: item.thread_id.clone(),
+                            turn_id: None,
+                            title: format!("{} ({})", item.kind, item.source),
+                            model: None,
+                            elapsed_secs: 0,
+                            detail: item.preview.clone(),
+                            timestamp: now,
+                            acknowledged: false,
+                        };
+                        self.alerts.insert(0, alert.clone());
+                        self.alerts.truncate(MAX_ALERTS);
+                        emitted.push(alert);
+                    }
+                }
+            }
+        }
+        emitted
     }
 
     pub fn update_pulse(
@@ -961,6 +1086,8 @@ impl TrackerState {
         }
 
         let now = record.timestamp;
+        let provider_copy = record.provider;
+        let rec_id_copy = record.id.clone();
         let thread = self.ensure_thread(record.provider, &target_tid, now);
 
         if !is_error_badge
@@ -1109,6 +1236,52 @@ impl TrackerState {
 
         if self.observer.active && is_new_record {
             self.observer.captured_count = self.observer.captured_count.saturating_add(1);
+        }
+
+        // Synthesize interference records from wire safety_buffering headers/rows and refusal anomalies.
+        if is_new_record
+            && let Some(rec) = self
+                .threads
+                .get(&ThreadSummary::key(provider_copy, &target_tid))
+                .and_then(|t| t.recent_responses.iter().find(|r| r.id == rec_id_copy))
+        {
+            let mut synth = Vec::new();
+            let sb_hdr = rec
+                .headers
+                .get("x-codex-safety-buffering-enabled")
+                .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+            let sb_row = rec.rows.iter().any(|r| {
+                r.key.contains("safety_buffering") && r.value.eq_ignore_ascii_case("true")
+            });
+            if sb_hdr || sb_row {
+                synth.push(crate::injections::build_injection(
+                    format!("sb-{}", rec.id),
+                    rec.provider,
+                    rec.thread_id.clone(),
+                    "safety_buffering",
+                    "Upstream classifier",
+                    "x-codex-safety-buffering-enabled=true on response stream",
+                    rec.timestamp,
+                ));
+            }
+            if rec
+                .anomalies
+                .iter()
+                .any(|a| a.to_ascii_lowercase().contains("refusal"))
+            {
+                synth.push(crate::injections::build_injection(
+                    format!("ref-{}", rec.id),
+                    rec.provider,
+                    rec.thread_id.clone(),
+                    "refusal",
+                    "Model stop_reason",
+                    "Assistant response stopped with stop_reason=refusal",
+                    rec.timestamp,
+                ));
+            }
+            if !synth.is_empty() {
+                let _ = self.record_injections(synth, rec.timestamp);
+            }
         }
         target_tid
     }
@@ -1594,6 +1767,55 @@ impl TrackerState {
             per_provider,
         };
 
+        let mut xray_groups: BTreeMap<(String, String), crate::injections::InjectionGroup> =
+            BTreeMap::new();
+        let mut total_inj = 0u64;
+        let mut total_hid_chars = 0u64;
+        let mut total_hid_toks = 0u64;
+        let mut total_int = 0u64;
+        let mut burn_threads = 0usize;
+
+        for t in &mut threads {
+            t.token_burn = crate::injections::detect_token_burn(t);
+            if t.token_burn.is_some() {
+                burn_threads += 1;
+            }
+            total_hid_toks += t.hidden_est_tokens;
+            total_int += t.interference_count;
+            for g in &t.hidden_injections {
+                total_inj += g.count;
+                total_hid_chars += g.total_chars;
+                let key = (g.kind.clone(), g.source.clone());
+                xray_groups
+                    .entry(key)
+                    .and_modify(|acc| {
+                        acc.count += g.count;
+                        acc.total_chars += g.total_chars;
+                        acc.est_tokens += g.est_tokens;
+                        if g.last_seen_at > acc.last_seen_at {
+                            acc.last_seen_at = g.last_seen_at;
+                            acc.sample_preview = g.sample_preview.clone();
+                        }
+                    })
+                    .or_insert_with(|| g.clone());
+            }
+        }
+        let mut top_sections: Vec<_> = xray_groups.into_values().collect();
+        top_sections.sort_by_key(|g| std::cmp::Reverse(g.est_tokens));
+        top_sections.truncate(20);
+
+        let xray = crate::injections::XraySummary {
+            total_injections: total_inj,
+            total_hidden_chars: total_hid_chars,
+            total_hidden_tokens: total_hid_toks,
+            interference_count: total_int,
+            token_burn_threads: burn_threads,
+            archives_scanned_at: self.archives_scanned_at,
+            archives: self.asar_archives.clone(),
+            top_sections,
+            recent_interference: self.recent_interference.clone(),
+        };
+
         TrackerSnapshot {
             host: self.host.clone(),
             updated_at: Some(now),
@@ -1604,6 +1826,7 @@ impl TrackerState {
             alerts: self.alerts.clone(),
             forensics: self.forensics.clone(),
             pulse: self.pulse.clone(),
+            xray,
         }
     }
 }

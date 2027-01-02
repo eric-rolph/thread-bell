@@ -16,7 +16,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleShortVersionString: "2.1.0"
+        CFBundleShortVersionString: "2.2.0"
         CFBundleURLTypes:
           - CFBundleURLSchemes:
               - threadbell

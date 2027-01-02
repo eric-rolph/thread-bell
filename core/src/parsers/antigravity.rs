@@ -1,5 +1,6 @@
 //! Parsers for Antigravity `conversation_summaries.db` rows and `transcript.jsonl` files.
 
+use crate::injections::{HiddenInjection, extract_xml_injections};
 use crate::model::{
     AlertKind, MetadataRow, Provider, ResponseRecord, ThreadPhase, TimingBreakdown, UsageStats,
 };
@@ -58,6 +59,10 @@ pub enum AntigravityEvent {
         duration_ms: Option<f64>,
         status: String,
         timestamp: DateTime<Utc>,
+    },
+    Injections {
+        conversation_id: String,
+        items: Vec<HiddenInjection>,
     },
     Signal {
         conversation_id: String,
@@ -229,6 +234,30 @@ pub fn parse_antigravity_transcript_line(conv_id: &str, line: &str) -> Option<An
             status: status.to_string(),
             timestamp,
         });
+    }
+
+    // Scan any other step for hidden XML injections (`SYSTEM_MESSAGE`, `ADDITIONAL_METADATA`, `system-reminder`, `ip_reminder`).
+    let mut combined_text = String::new();
+    for field in ["content", "text", "message"] {
+        if let Some(s) = v.get(field).and_then(Value::as_str) {
+            combined_text.push_str(s);
+            combined_text.push('\n');
+        }
+    }
+    if !combined_text.is_empty() {
+        let items = extract_xml_injections(
+            Provider::Antigravity,
+            conv_id,
+            &combined_text,
+            timestamp,
+            &format!("agy-{conv_id}-{step_index}"),
+        );
+        if !items.is_empty() {
+            return Some(AntigravityEvent::Injections {
+                conversation_id: conv_id.to_string(),
+                items,
+            });
+        }
     }
 
     None

@@ -216,6 +216,9 @@ fn apply_claude_event(
                 t.active_tool = None;
             }
         }
+        ClaudeEvent::Injections { items, .. } => {
+            let _ = state.record_injections(items, now);
+        }
         ClaudeEvent::Signal {
             session_id,
             kind,
