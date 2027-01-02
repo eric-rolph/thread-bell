@@ -40,6 +40,7 @@ pub struct AppShared {
     pub observer_port: u16,
     pub wire_seq: Arc<AtomicU64>,
     pub http_client: reqwest::Client,
+    pub suppress_os_notifications: bool,
 }
 
 impl AppShared {
@@ -60,6 +61,7 @@ impl AppShared {
             observer_port,
             wire_seq: Arc::new(AtomicU64::new(1)),
             http_client: reqwest::Client::new(),
+            suppress_os_notifications: false,
         }
     }
 
@@ -146,7 +148,7 @@ impl AppShared {
     }
 
     pub async fn dispatch_alerts(&self, alerts: &[AlertEvent]) {
-        if alerts.is_empty() || cfg!(test) {
+        if alerts.is_empty() || cfg!(test) || self.suppress_os_notifications {
             return;
         }
         let (sound, webhook_url) = {

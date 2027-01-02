@@ -1303,6 +1303,18 @@ impl TrackerState {
         detail: String,
         now: DateTime<Utc>,
     ) {
+        let resolved_tid = if thread_id.is_empty() || thread_id == "unmatched" {
+            match self
+                .most_recent_thread_id(provider, true)
+                .or_else(|| self.most_recent_thread_id(provider, false))
+            {
+                Some(tid) => tid,
+                None => return,
+            }
+        } else {
+            thread_id.to_string()
+        };
+        let thread_id = resolved_tid.as_str();
         let key = ThreadSummary::key(provider, thread_id);
         let is_muted = self.muted_threads.contains(&key);
         let model = {

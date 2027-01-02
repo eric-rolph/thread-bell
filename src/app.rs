@@ -263,6 +263,7 @@ pub fn run_headless(
     port: u16,
     observer_port: u16,
     bind_lan: bool,
+    no_notifications: bool,
 ) -> Result<(), String> {
     let cfg = store::load(&dir);
     let mut state = TrackerState::new(platform::hostname());
@@ -270,7 +271,8 @@ pub fn run_headless(
     state.watched_threads = cfg.watched_threads.iter().cloned().collect();
     state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
-    let shared = AppShared::new(state, dir, cfg, port, observer_port);
+    let mut shared = AppShared::new(state, dir, cfg, port, observer_port);
+    shared.suppress_os_notifications = no_notifications;
 
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     rt.block_on(async move {
@@ -306,8 +308,14 @@ pub fn run_headless(
     })
 }
 
-pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> Result<(), String> {
-    if let Err(error) = platform::register_app(&dir) {
+pub fn run_tray(
+    dir: PathBuf,
+    port: u16,
+    observer_port: u16,
+    bind_lan: bool,
+    no_notifications: bool,
+) -> Result<(), String> {
+    if !no_notifications && let Err(error) = platform::register_app(&dir) {
         eprintln!("notifications may lack app name/icon: {error}");
     }
     let _lock = match lock(&dir)? {
@@ -324,7 +332,8 @@ pub fn run_tray(dir: PathBuf, port: u16, observer_port: u16, bind_lan: bool) -> 
     initial_state.watched_threads = cfg.watched_threads.iter().cloned().collect();
     initial_state.muted_threads = cfg.muted_threads.iter().cloned().collect();
     let bind_lan = bind_lan || cfg.settings.lan_sync_enabled;
-    let shared = AppShared::new(initial_state, dir.clone(), cfg.clone(), port, observer_port);
+    let mut shared = AppShared::new(initial_state, dir.clone(), cfg.clone(), port, observer_port);
+    shared.suppress_os_notifications = no_notifications;
 
     #[allow(unused_mut)]
     let mut event_loop = EventLoopBuilder::<UiMsg>::with_user_event().build();

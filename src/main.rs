@@ -24,6 +24,7 @@ fn main() {
     let mut uninstall = false;
     let mut version = false;
     let mut bind_lan = false;
+    let mut no_notifications = false;
     let mut port: u16 = 17840;
     let mut observer_port: u16 = 17842;
 
@@ -39,6 +40,7 @@ fn main() {
             "--uninstall" => uninstall = true,
             "--version" => version = true,
             "--bind-lan" => bind_lan = true,
+            "--no-notifications" => no_notifications = true,
             "--port" => {
                 i += 1;
                 if let Some(p) = args.get(i).and_then(|s| s.parse().ok()) {
@@ -64,6 +66,7 @@ fn main() {
                        --port <N>           Dashboard/API port (default 17840)\n\
                        --observer-port <N>  Wire Observer proxy port (default 17842)\n\
                        --bind-lan           Bind 0.0.0.0 for iOS/Android pairing\n\
+                       --no-notifications   Suppress OS toast notifications (useful for QA/headless)\n\
                        --test-notification  Show a sample OS notification\n\
                        --uninstall          Remove settings and OS registration\n\
                        --version            Print version",
@@ -108,9 +111,9 @@ fn main() {
         println!("Thread Bell settings and registration removed.");
         Ok(())
     } else if serve {
-        app::run_headless(dir, port, observer_port, bind_lan)
+        app::run_headless(dir, port, observer_port, bind_lan, no_notifications)
     } else {
-        app::run_tray(dir, port, observer_port, bind_lan)
+        app::run_tray(dir, port, observer_port, bind_lan, no_notifications)
     };
 
     if let Err(err) = result {

@@ -71,7 +71,7 @@ pub fn from_alerts(alerts: &[AlertEvent], dashboard_url: &str) -> Option<Toast> 
                 title,
                 body: shorten(&lines.join("\n"), MAX_BODY_CHARS),
                 footer: "Thread Bell · Open dashboard for details".into(),
-                url: Some(dashboard_url.to_string()),
+                url: Some(format!("{dashboard_url}?open=alerts")),
                 tag: "thread-bell-batch",
                 silent: true,
             })
@@ -113,9 +113,27 @@ pub fn one(alert: &AlertEvent, dashboard_url: &str) -> Toast {
         .unwrap_or_default();
     let body = shorten(&format!("{model_part}{}", alert.detail), MAX_BODY_CHARS);
     let url = match alert.kind {
-        AlertKind::TrackingBeacon => format!("{dashboard_url}?tab=audit"),
-        AlertKind::GlobalDegradation => format!("{dashboard_url}?tab=pulse"),
-        _ => format!("{dashboard_url}?thread={}", alert.thread_id),
+        AlertKind::TrackingBeacon => format!("{dashboard_url}?tab=audit&alert={}", alert.id),
+        AlertKind::GlobalDegradation => {
+            let entry_id = alert
+                .thread_id
+                .strip_prefix("pulse:")
+                .unwrap_or(&alert.thread_id);
+            format!(
+                "{dashboard_url}?tab=pulse&pulse={entry_id}&alert={}",
+                alert.id
+            )
+        }
+        AlertKind::SilentInterference => {
+            format!(
+                "{dashboard_url}?tab=xray&thread={}&alert={}",
+                alert.thread_id, alert.id
+            )
+        }
+        _ => format!(
+            "{dashboard_url}?tab=inspector&thread={}&alert={}",
+            alert.thread_id, alert.id
+        ),
     };
     let tag = match alert.kind {
         AlertKind::TrackingBeacon => "tracking-beacon",
@@ -198,6 +216,43 @@ mod tests {
         assert_eq!(t.title, "Codex may be stuck");
         assert!(t.body.contains("gpt-6.3-astra"));
         assert_eq!(t.tag, "codex-stuck");
+        assert_eq!(
+            t.url.as_deref(),
+            Some("http://127.0.0.1:17840?tab=inspector&thread=t1&alert=1")
+        );
+
+        let gp = AlertEvent {
+            id: "gp1".into(),
+            kind: AlertKind::GlobalDegradation,
+            thread_id: "pulse:gemini-4-neon".into(),
+            ..a.clone()
+        };
+        assert_eq!(
+            one(&gp, "http://127.0.0.1:17840").url.as_deref(),
+            Some("http://127.0.0.1:17840?tab=pulse&pulse=gemini-4-neon&alert=gp1")
+        );
+
+        let tb = AlertEvent {
+            id: "tb1".into(),
+            kind: AlertKind::TrackingBeacon,
+            thread_id: "beacon:s-cdn.anthropic.com".into(),
+            ..a.clone()
+        };
+        assert_eq!(
+            one(&tb, "http://127.0.0.1:17840").url.as_deref(),
+            Some("http://127.0.0.1:17840?tab=audit&alert=tb1")
+        );
+
+        let si = AlertEvent {
+            id: "si1".into(),
+            kind: AlertKind::SilentInterference,
+            thread_id: "sess-1".into(),
+            ..a.clone()
+        };
+        assert_eq!(
+            one(&si, "http://127.0.0.1:17840").url.as_deref(),
+            Some("http://127.0.0.1:17840?tab=xray&thread=sess-1&alert=si1")
+        );
 
         let b = AlertEvent {
             provider: Provider::Claude,
@@ -206,5 +261,9 @@ mod tests {
         let batch = from_alerts(&[a, b], "http://127.0.0.1:17840").unwrap();
         assert_eq!(batch.title, "2 urgent alerts (2 total)");
         assert_eq!(batch.tag, "thread-bell-batch");
+        assert_eq!(
+            batch.url.as_deref(),
+            Some("http://127.0.0.1:17840?open=alerts")
+        );
     }
 }

@@ -85,14 +85,10 @@ pub fn parse_codex_log_row(
         .map(str::to_string);
     let transport = extract_kv(body, "transport").map(str::to_string);
 
-    // Rate limit / retry / timeout / error checks
+    // Rate limit / retry / timeout / error checks (avoid matching bare numbers like "429" inside UUIDs
+    // or config keys like "hook.timeout_sec=600").
     let lower = body.to_ascii_lowercase();
-    if matches!(level, "ERROR" | "WARN")
-        && (lower.contains("429")
-            || lower.contains("rate_limit")
-            || lower.contains("ratelimit")
-            || lower.contains("too many requests"))
-    {
+    if matches!(level, "ERROR" | "WARN") && is_rate_limit_signal(&lower) {
         return Some(CodexEvent::Signal {
             thread_id,
             turn_id,
@@ -101,12 +97,7 @@ pub fn parse_codex_log_row(
             timestamp,
         });
     }
-    if level == "ERROR"
-        && (lower.contains("overloaded")
-            || lower.contains("timeout")
-            || lower.contains("disconnected")
-            || lower.contains("stream error"))
-    {
+    if level == "ERROR" && is_error_signal(target, &lower) {
         return Some(CodexEvent::Signal {
             thread_id,
             turn_id,
@@ -950,6 +941,30 @@ fn extract_url(text: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
+fn is_rate_limit_signal(lower: &str) -> bool {
+    lower.contains("status=429")
+        || lower.contains("status: 429")
+        || lower.contains("http 429")
+        || lower.contains("429 too many")
+        || lower.contains("rate_limit")
+        || lower.contains("ratelimit")
+        || lower.contains("too many requests")
+}
+
+fn is_error_signal(target: &str, lower: &str) -> bool {
+    if target == "codex_rollout::state_db" && lower.contains("stale rollout path") {
+        return false;
+    }
+    lower.contains("overloaded")
+        || lower.contains("timed out")
+        || lower.contains("request timeout")
+        || lower.contains("read timeout")
+        || lower.contains("connection timeout")
+        || lower.contains("stream timeout")
+        || lower.contains("disconnected")
+        || lower.contains("stream error")
+}
+
 fn tail_snippet(s: &str, max_chars: usize) -> &str {
     let total = s.chars().count();
     if total <= max_chars {
@@ -1014,6 +1029,71 @@ mod tests {
         assert!(
             matches!(ev2, CodexEvent::Response(r) if r.usage.total_tokens == Some(220000) && r.anomalies.iter().any(|a| a.contains("auto-compact")))
         );
+    }
+
+    #[test]
+    fn ignores_429_in_uuid_and_timeout_sec_false_positives() {
+        let stale = r#"state db list_threads returned stale rollout path for thread 01a069e4-dad0-7671-9996-996c2e4290ca: C:\x\rollout-01a069e4-dad0-7671-9996-996c2e4290ca.jsonl"#;
+        assert!(
+            parse_codex_log_row(
+                1,
+                1798700000,
+                0,
+                "WARN",
+                "codex_rollout::state_db",
+                stale,
+                None
+            )
+            .is_none()
+        );
+
+        let hook_cfg = r#"codex.hooks.mcp_tool{hook.server="node_repl" hook.tool="turn_ended" hook.timeout_sec=600}: MCP tool call failed during startup"#;
+        assert!(
+            parse_codex_log_row(
+                2,
+                1798700001,
+                0,
+                "ERROR",
+                "codex_mcp::connection_manager",
+                hook_cfg,
+                Some("tid-ok")
+            )
+            .is_none()
+        );
+
+        let real_429 = "Request failed status=429 Too Many Requests";
+        assert!(matches!(
+            parse_codex_log_row(
+                3,
+                1798700002,
+                0,
+                "WARN",
+                "codex_http_client::client",
+                real_429,
+                Some("tid-rl")
+            ),
+            Some(CodexEvent::Signal {
+                kind: AlertKind::RateLimited,
+                ..
+            })
+        ));
+
+        let real_to = "upstream request timed out after 30s";
+        assert!(matches!(
+            parse_codex_log_row(
+                4,
+                1798700003,
+                0,
+                "ERROR",
+                "codex_core::client",
+                real_to,
+                Some("tid-to")
+            ),
+            Some(CodexEvent::Signal {
+                kind: AlertKind::Error,
+                ..
+            })
+        ));
     }
 
     #[test]

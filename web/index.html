@@ -176,6 +176,7 @@
   .field-hint { font-size: 11.5px; color: var(--subtle); }
   .alert-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
   .alert-item.urgent { border-color: var(--danger-border); background: var(--danger-bg); }
+  .alert-item.highlighted { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
   .kbd { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 2px 6px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-soft); }
   .pair-code { font-family: var(--mono); background: var(--surface-soft); padding: 8px 10px; border-radius: 8px; word-break: break-all; font-size: 11.5px; border: 1px solid var(--border); }
   .qr-box { display: flex; flex-direction: column; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin: 10px 0; }
@@ -336,7 +337,7 @@
 <body>
 <div class="wrap">
   <div class="eyebrow-row">
-    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.2.1</div>
+    <div>CODEX / CLAUDE CODE / ANTIGRAVITY &nbsp;/&nbsp; LIVE TELEMETRY &nbsp;·&nbsp; v2.2.2</div>
     <div class="eyebrow-right">
       <span id="snoozeBadge" class="pill pill-warn" style="display:none">Snoozed</span>
       <span class="conn-dot" id="connDot" title="Live SSE connection"></span>
@@ -921,6 +922,8 @@
   let pulseChartMode = "ratio";
   let selectedPulseId = null;
   let selectedKey = null;
+  let deepLinkApplied = false;
+  let deepAlertId = qs.get("alert") || "";
   let openRecordIds = new Set();
   let allExpanded = false;
   let envLoaded = false;
@@ -1158,7 +1161,7 @@
 
     // Urgent alert banner
     const unack = (snapshot.alerts || []).filter(a => !a.acknowledged);
-    const urgent = unack.find(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon" || a.kind === "global_degradation" || a.kind === "silent_interference");
+    const urgent = (deepAlertId && unack.find(a => a.id === deepAlertId)) || unack.find(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon" || a.kind === "global_degradation" || a.kind === "silent_interference");
     $("alertCountBadge").style.display = unack.length ? "inline-flex" : "none";
     $("alertCountBadge").textContent = String(unack.length);
     if (urgent) {
@@ -1865,7 +1868,7 @@
   $("btnAlerts").onclick = () => {
     const alerts = snapshot?.alerts || [];
     $("alertsBody").innerHTML = alerts.length ? alerts.map(a => `
-      <div class="alert-item ${a.kind === "stuck" || a.kind === "rate_limited" ? "urgent" : ""}">
+      <div class="alert-item ${a.kind === "stuck" || a.kind === "rate_limited" ? "urgent" : ""} ${deepAlertId && a.id === deepAlertId ? "highlighted" : ""}">
         <div><strong>${esc(provName(a.provider))} · ${esc(a.kind.replace("_"," "))}</strong><div style="font-size:12.5px">${esc(a.detail)}</div><div style="font-size:11.5px;color:var(--subtle)">${esc(fmtTime(a.timestamp))} · ${esc(a.title)}</div></div>
         ${a.acknowledged ? `<span class="pill pill-ok">Ack</span>` : `<button class="btn btn-sm" data-ack="${esc(a.id)}">Ack</button>`}
       </div>`).join("") : `<div class="empty">No alerts fired yet.</div>`;
@@ -1957,20 +1960,37 @@
         if (!alertsInitialized) {
           alerts.forEach(a => seenAlertIds.add(a.id));
           alertsInitialized = true;
-          const deepTab = qs.get("tab");
-          if (deepTab && ["inspector", "stream", "audit", "pulse", "xray"].includes(deepTab)) {
-            viewMode = deepTab;
-            updateViewMode();
-          }
         }
         else {
           const fresh = alerts.filter(a => !seenAlertIds.has(a.id));
           if (fresh.length) { fresh.forEach(a => seenAlertIds.add(a.id)); if (chimeOn) playBellChime(fresh.some(a => a.kind === "stuck" || a.kind === "rate_limited" || a.kind === "error" || a.kind === "tracking_beacon")); }
         }
-        const deepTid = qs.get("thread");
-        if (deepTid && !selectedKey) {
-          const match = (snapshot.threads || []).find(t => t.thread_id === deepTid);
-          if (match) selectedKey = threadKey(match);
+        if (!deepLinkApplied) {
+          deepLinkApplied = true;
+          const deepTab = qs.get("tab");
+          const deepPulse = qs.get("pulse");
+          const deepTid = qs.get("thread");
+          const deepOpen = qs.get("open");
+          if (deepPulse) {
+            selectedPulseId = deepPulse;
+            pulseKind = (snapshot.pulse?.models || []).some(m => m.id === deepPulse) ? "models" : (snapshot.pulse?.tools || []).some(t => t.id === deepPulse) ? "tools" : "models";
+          }
+          if (deepTab && ["inspector", "stream", "audit", "pulse", "xray"].includes(deepTab)) {
+            viewMode = deepTab;
+            updateViewMode();
+          }
+          if (deepTid) {
+            const match = (snapshot.threads || []).find(t => t.thread_id === deepTid);
+            if (match) {
+              filterProv = "all";
+              selectedKey = threadKey(match);
+            } else if (!deepTab || deepTab === "inspector") {
+              setTimeout(() => $("btnAlerts").click(), 0);
+            }
+          }
+          if (deepOpen === "alerts") {
+            setTimeout(() => $("btnAlerts").click(), 0);
+          }
         }
         render();
       } catch (_) {}

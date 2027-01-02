@@ -2410,7 +2410,7 @@ dependencies = [
 
 [[package]]
 name = "thread-bell"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "axum",
  "block2",
@@ -2441,7 +2441,7 @@ dependencies = [
 
 [[package]]
 name = "thread-bell-bridge"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "chrono",
  "jni",
@@ -2452,7 +2452,7 @@ dependencies = [
 
 [[package]]
 name = "thread-bell-core"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "chrono",
  "serde",
